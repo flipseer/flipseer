@@ -70,7 +70,7 @@ function GroupsPageInner() {
   useEffect(() => {
     const init = async () => {
       const { data: { session } } = await supabase.auth.getSession();
-      if (!session) { router.push('/auth?redirect=/groups'); return; }
+      if (!session) { router.push('/auth?next=/groups'); return; }
       setUser(session.user);
       await loadGroups(session.user.id);
 
