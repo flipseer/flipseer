@@ -49,10 +49,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     }
   }
 
+  const kickoffDate = match?.kickoff
+    ? new Date(match.kickoff).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+    : null;
+
   const title = `${home} vs ${away} Prediction | ${competition} | Flipseer`;
   const desc = isCompleted
     ? `${home} ${match?.home_score}-${match?.away_score} ${away}${resultStr}. See what Flipseer fans predicted before kickoff. Build your own football reputation. Free.`
-    : `Predict ${home} vs ${away} before kickoff. Lock your ${competition} prediction permanently. Build your football reputation on Flipseer. Free. No betting.`;
+    : `Predict ${home} vs ${away}${kickoffDate ? ` on ${kickoffDate}` : ''} before kickoff. Lock your ${competition} prediction permanently. Build your football reputation on Flipseer. Free. No betting.`;
 
   return {
     title,
