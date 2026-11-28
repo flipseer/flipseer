@@ -42,10 +42,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const matchPages: MetadataRoute.Sitemap = allMatches
     .filter((m) => {
       if (!m.slug || m.slug.trim() === '') return false
-      // Exclude completed matches with zero predictions — they have noindex anyway
-      if (m.status === 'completed' && (!m.prediction_count || m.prediction_count === 0)) return false
-      // Only include upcoming/live/locked and completed matches with predictions
-      return ['upcoming', 'live', 'locked', 'completed'].includes(m.status)
+      // Always include upcoming and live regardless of prediction count
+      if (m.status === 'upcoming' || m.status === 'live') return true
+      // Completed: only if they have predictions
+      if (m.status === 'completed' && m.prediction_count > 0) return true
+      // Exclude cancelled and completed with zero predictions
+      return false
     })
     .map((m) => {
       const kickoffDate = m.kickoff ? new Date(m.kickoff) : null
