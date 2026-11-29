@@ -32,7 +32,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     ? ` | Result: ${match.home_score}-${match.away_score}`
     : '';
 
-  // noindex completed pages with zero predictions — saves crawl budget
   const robotsDirective = isCompleted && (match?.prediction_count ?? 0) === 0
     ? 'noindex,follow'
     : 'index,follow';
@@ -157,11 +156,11 @@ export default async function MatchPage({ params }: Props) {
     : null;
 
   const competitionMeta: Record<string, { tz: string; country: string; orgUrl: string }> = {
-    'Liga 1': { tz: '+07:00', country: 'Indonesia', orgUrl: 'https://flipseer.com/predictions/liga-1' },
-    'ISL':    { tz: '+05:30', country: 'India',     orgUrl: 'https://flipseer.com/predictions/isl' },
-    'EPL':    { tz: '+00:00', country: 'England',   orgUrl: 'https://flipseer.com/predictions/epl' },
-    'UCL':    { tz: '+01:00', country: 'Europe',    orgUrl: 'https://flipseer.com/predictions/ucl' },
-    'Ghana PL': { tz: '+00:00', country: 'Ghana',   orgUrl: 'https://flipseer.com/predictions/ghana-pl' },
+    'Liga 1':    { tz: '+07:00', country: 'Indonesia', orgUrl: 'https://flipseer.com/predictions/liga-1' },
+    'ISL':       { tz: '+05:30', country: 'India',     orgUrl: 'https://flipseer.com/predictions/isl'    },
+    'EPL':       { tz: '+00:00', country: 'England',   orgUrl: 'https://flipseer.com/predictions/epl'    },
+    'UCL':       { tz: '+01:00', country: 'Europe',    orgUrl: 'https://flipseer.com/predictions/ucl'    },
+    'Ghana PL':  { tz: '+00:00', country: 'Ghana',     orgUrl: 'https://flipseer.com/predictions/ghana-pl' },
   };
   const meta = competitionMeta[competition] || { tz: '+00:00', country: 'International', orgUrl: 'https://flipseer.com' };
 
@@ -173,35 +172,100 @@ export default async function MatchPage({ params }: Props) {
     ? 'https://schema.org/EventCompleted'
     : 'https://schema.org/EventScheduled';
 
-  const jsonLd: any = {
-    '@context': 'https://schema.org',
-    '@type': 'SportsEvent',
-    'name': `${home} vs ${away} — ${competition} Prediction`,
-    'url': `https://flipseer.com/matches/${slug}`,
-    ...(startDate && { 'startDate': startDate }),
-    'eventStatus': eventStatus,
-    'location': {
-      '@type': 'Place',
-      'name': competition,
-      'address': { '@type': 'PostalAddress', 'addressCountry': meta.country },
-    },
-    'competitor': [
-      { '@type': 'SportsTeam', 'name': home, ...(match.home_team_logo && { 'logo': match.home_team_logo }) },
-      { '@type': 'SportsTeam', 'name': away, ...(match.away_team_logo && { 'logo': match.away_team_logo }) },
-    ],
-    'organizer': { '@type': 'Organization', 'name': competition, 'url': meta.orgUrl },
-    'description': isCompleted
-      ? `${home} ${match.home_score}-${match.away_score} ${away}. ${communityStats.total} Flipseer users predicted this ${competition} match.`
-      : `Predict ${home} vs ${away} in ${competition} before kickoff. Lock your call permanently on Flipseer. Free. No betting.`,
+  const tournamentUrls: Record<string, string> = {
+    'Liga 1':   'https://flipseer.com/liga-1',
+    'ISL':      'https://flipseer.com/indian-super-league',
+    'EPL':      'https://flipseer.com/premier-league',
+    'UCL':      'https://flipseer.com/ucl',
+    'Ghana PL': 'https://flipseer.com/ghana-premier-league',
   };
 
-  if (isCompleted && match.home_score !== null) {
-    jsonLd['subEvent'] = {
-      '@type': 'Event',
-      'name': 'Final Score',
-      'description': `${home} ${match.home_score} - ${match.away_score} ${away}`,
-    };
-  }
+  const jsonLd: any = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      // ── 1. The match event ───────────────────────────────────────────────
+      {
+        '@type': 'SportsEvent',
+        '@id': `https://flipseer.com/matches/${slug}#event`,
+        'name': `${home} vs ${away}`,
+        'alternateName': `${home} vs ${away} Prediction — ${competition}`,
+        'url': `https://flipseer.com/matches/${slug}`,
+        ...(startDate && { 'startDate': startDate }),
+        'eventStatus': eventStatus,
+        'sport': 'Football',
+        'location': {
+          '@type': 'Place',
+          'name': competition,
+          'address': { '@type': 'PostalAddress', 'addressCountry': meta.country },
+        },
+        'homeTeam': {
+          '@type': 'SportsTeam',
+          'name': home,
+          ...(match.home_team_logo && { 'logo': match.home_team_logo }),
+        },
+        'awayTeam': {
+          '@type': 'SportsTeam',
+          'name': away,
+          ...(match.away_team_logo && { 'logo': match.away_team_logo }),
+        },
+        'organizer': {
+          '@type': 'Organization',
+          'name': competition,
+          'url': meta.orgUrl,
+        },
+        'superEvent': {
+          '@type': 'SportsEvent',
+          '@id': `${tournamentUrls[competition] || 'https://flipseer.com'}#tournament`,
+          'name': competition,
+          'url': tournamentUrls[competition] || 'https://flipseer.com',
+        },
+        'description': isCompleted
+          ? `${home} ${match.home_score}-${match.away_score} ${away}. ${communityStats.total} Flipseer users predicted this ${competition} match.`
+          : `Predict ${home} vs ${away} in ${competition} before kickoff. Lock your call permanently on Flipseer. Free. No betting.`,
+        ...(isCompleted && match.home_score !== null && {
+          'subEvent': {
+            '@type': 'Event',
+            'name': 'Full Time',
+            'description': `${home} ${match.home_score}–${match.away_score} ${away}`,
+          },
+        }),
+      },
+
+      // ── 2. Flipseer prediction data feed ─────────────────────────────────
+      {
+        '@type': 'DataFeed',
+        '@id': `https://flipseer.com/matches/${slug}#predictions`,
+        'name': `Flipseer Community Predictions — ${home} vs ${away}`,
+        'url': `https://flipseer.com/matches/${slug}`,
+        'provider': {
+          '@type': 'Organization',
+          'name': 'Flipseer',
+          'url': 'https://flipseer.com',
+          'description': 'Football prediction reputation platform. Permanent graded records for every fan.',
+        },
+        'about': { '@id': `https://flipseer.com/matches/${slug}#event` },
+        ...(communityStats.total > 0 && {
+          'dataFeedElement': [
+            {
+              '@type': 'DataFeedItem',
+              'name': `${home} win`,
+              'description': `${homePct}% of ${communityStats.total} Flipseer predictors backed ${home}`,
+            },
+            {
+              '@type': 'DataFeedItem',
+              'name': 'Draw',
+              'description': `${drawPct}% predicted a draw`,
+            },
+            {
+              '@type': 'DataFeedItem',
+              'name': `${away} win`,
+              'description': `${awayPct}% backed ${away}`,
+            },
+          ],
+        }),
+      },
+    ],
+  };
 
   return (
     <>
