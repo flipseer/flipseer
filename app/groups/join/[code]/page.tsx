@@ -60,12 +60,12 @@ export default function JoinPage() {
 
   const handleJoin = async () => {
     if (!isLoggedIn) {
-      router.push(`/auth?redirect=/groups/join/${code}`);
+      router.push(`/auth?next=/groups/join/${code}`);
       return;
     }
     setJoining(true);
     const { data: { session } } = await supabase.auth.getSession();
-    if (!session) { router.push(`/auth?redirect=/groups/join/${code}`); return; }
+    if (!session) { router.push(`/auth?next=/groups/join/${code}`); return; }
 
     const { data: existing } = await supabase
       .from('group_members')
@@ -181,7 +181,7 @@ export default function JoinPage() {
             {!isLoggedIn && (
               <p style={{ textAlign: 'center', fontSize: 12, color: '#4B5563', margin: 0 }}>
                 Already have an account?{' '}
-                <Link href={`/auth?redirect=/groups/join/${code}`} style={{ color, fontWeight: 700, textDecoration: 'none' }}>
+                <Link href={`/auth?next=/groups/join/${code}`} style={{ color, fontWeight: 700, textDecoration: 'none' }}>
                   Sign in
                 </Link>
               </p>
