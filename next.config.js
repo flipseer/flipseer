@@ -79,11 +79,11 @@ const nextConfig = {
         destination: '/asian-cup-2027',
         permanent: true,
       },
-      // Indonesian Super League → canonical /indonesia (temp until route renamed next season)
+      // Indonesian Super League → canonical /indian-super-league
       {
         source: '/indonesian-super-league',
-        destination: '/indonesia',
-        permanent: false,
+        destination: '/indian-super-league',
+        permanent: true,
       },
       // NPFL short slug → canonical /nigeria-premier-league
       {
@@ -97,14 +97,9 @@ const nextConfig = {
         permanent: true,
       },
 
-      // ── GSC redirect-error fixes (17 broken URLs) ──────────────────────────
+      // ── GSC redirect-error fixes ───────────────────────────────────────────
 
       // Country/league hub pages that moved or were removed
-      {
-        source: '/indonesia',
-        destination: '/predict',
-        permanent: true,
-      },
       {
         source: '/argentina',
         destination: '/predict',
@@ -128,11 +123,6 @@ const nextConfig = {
       {
         source: '/epl',
         destination: '/premier-league',
-        permanent: true,
-      },
-      {
-        source: '/groups',
-        destination: '/predict',
         permanent: true,
       },
 
