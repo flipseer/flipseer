@@ -335,7 +335,7 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
                 setLiveScore({ home: data.home_score ?? 0, away: data.away_score ?? 0 });
               }
             })
-            .catch(() => {};
+            .catch(() => {});
         }
       } catch (_) {}
     };
