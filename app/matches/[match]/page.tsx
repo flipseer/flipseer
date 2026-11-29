@@ -2,8 +2,6 @@ import { Metadata } from 'next';
 import { createClient } from '@supabase/supabase-js';
 import MatchPageClient from './MatchPageClient';
 
-// ISR: revalidate every 5 minutes for upcoming/live matches.
-// Completed matches rarely change — but 5 min is safe for all states.
 export const revalidate = 300;
 
 type Props = { params: { match: string } };
@@ -16,10 +14,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     process.env.SUPABASE_SERVICE_ROLE_KEY!
   );
 
-  // Added `id` to select so we can count predictions for noindex decision
   const { data: matches } = await supabase
     .from('matches')
-    .select('id, home_team, away_team, competition, kickoff, home_score, away_score, status')
+    .select('id, home_team, away_team, competition, kickoff, home_score, away_score, status, prediction_count')
     .eq('slug', slug)
     .limit(1);
 
@@ -35,19 +32,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     ? ` | Result: ${match.home_score}-${match.away_score}`
     : '';
 
-  // NOINDEX FIX: completed pages with zero predictions get noindex,follow
-  // so Google stops crawling thin content pages and focuses crawl budget
-  // on pages that actually have user predictions.
-  let robotsDirective = 'index,follow';
-  if (isCompleted && match?.id) {
-    const { count } = await supabase
-      .from('predictions')
-      .select('id', { count: 'exact', head: true })
-      .eq('match_id', match.id);
-    if ((count ?? 0) === 0) {
-      robotsDirective = 'noindex,follow';
-    }
-  }
+  // noindex completed pages with zero predictions — saves crawl budget
+  const robotsDirective = isCompleted && (match?.prediction_count ?? 0) === 0
+    ? 'noindex,follow'
+    : 'index,follow';
 
   const kickoffDate = match?.kickoff
     ? new Date(match.kickoff).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
@@ -139,7 +127,6 @@ export default async function MatchPage({ params }: Props) {
   const drawPct = communityStats.total > 0 ? Math.round((communityStats.draw / communityStats.total) * 100) : 0;
   const awayPct = communityStats.total > 0 ? Math.round((communityStats.away / communityStats.total) * 100) : 0;
 
-  // Fetch last 5 H2H results from matches table (completed only)
   let h2hMatches: any[] = [];
   const { data: h2hData } = await supabase
     .from('matches')
@@ -152,7 +139,6 @@ export default async function MatchPage({ params }: Props) {
     .limit(5);
   h2hMatches = h2hData || [];
 
-  // Related Liga 1 matches for internal linking
   let relatedMatches: { slug: string; home_team: string; away_team: string; kickoff: string | null }[] = [];
   if (match.competition?.includes('Liga 1')) {
     const { data: related } = await supabase
@@ -166,17 +152,16 @@ export default async function MatchPage({ params }: Props) {
     relatedMatches = related || [];
   }
 
-  // SportsEvent JSON-LD schema
   const kickoffUtc = match.kickoff
     ? (match.kickoff.endsWith('Z') ? match.kickoff : match.kickoff.replace(' ', 'T') + 'Z')
     : null;
 
   const competitionMeta: Record<string, { tz: string; country: string; orgUrl: string }> = {
     'Liga 1': { tz: '+07:00', country: 'Indonesia', orgUrl: 'https://flipseer.com/predictions/liga-1' },
-    'ISL': { tz: '+05:30', country: 'India', orgUrl: 'https://flipseer.com/predictions/isl' },
-    'EPL': { tz: '+00:00', country: 'England', orgUrl: 'https://flipseer.com/predictions/epl' },
-    'UCL': { tz: '+01:00', country: 'Europe', orgUrl: 'https://flipseer.com/predictions/ucl' },
-    'Ghana PL': { tz: '+00:00', country: 'Ghana', orgUrl: 'https://flipseer.com/predictions/ghana-pl' },
+    'ISL':    { tz: '+05:30', country: 'India',     orgUrl: 'https://flipseer.com/predictions/isl' },
+    'EPL':    { tz: '+00:00', country: 'England',   orgUrl: 'https://flipseer.com/predictions/epl' },
+    'UCL':    { tz: '+01:00', country: 'Europe',    orgUrl: 'https://flipseer.com/predictions/ucl' },
+    'Ghana PL': { tz: '+00:00', country: 'Ghana',   orgUrl: 'https://flipseer.com/predictions/ghana-pl' },
   };
   const meta = competitionMeta[competition] || { tz: '+00:00', country: 'International', orgUrl: 'https://flipseer.com' };
 
