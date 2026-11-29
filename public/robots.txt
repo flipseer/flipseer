@@ -8,6 +8,7 @@ Disallow: /api/seed/
 Disallow: /api/cron/
 Disallow: /auth/callback
 Disallow: /auth/
+Disallow: /groups/join/
 
 # Sitemap
 Sitemap: https://flipseer.com/sitemap.xml
