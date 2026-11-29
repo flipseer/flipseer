@@ -155,14 +155,14 @@ export default async function MatchPage({ params }: Props) {
     ? (match.kickoff.endsWith('Z') ? match.kickoff : match.kickoff.replace(' ', 'T') + 'Z')
     : null;
 
-  const competitionMeta: Record<string, { tz: string; country: string; orgUrl: string }> = {
-    'Liga 1':    { tz: '+07:00', country: 'Indonesia', orgUrl: 'https://flipseer.com/predictions/liga-1' },
-    'ISL':       { tz: '+05:30', country: 'India',     orgUrl: 'https://flipseer.com/predictions/isl'    },
-    'EPL':       { tz: '+00:00', country: 'England',   orgUrl: 'https://flipseer.com/predictions/epl'    },
-    'UCL':       { tz: '+01:00', country: 'Europe',    orgUrl: 'https://flipseer.com/predictions/ucl'    },
-    'Ghana PL':  { tz: '+00:00', country: 'Ghana',     orgUrl: 'https://flipseer.com/predictions/ghana-pl' },
+  const competitionMeta: Record<string, { tz: string; country: string; orgUrl: string; seasonStart: string }> = {
+    'Liga 1':   { tz: '+07:00', country: 'Indonesia', orgUrl: 'https://flipseer.com/predictions/liga-1',      seasonStart: '2026-08-01' },
+    'ISL':      { tz: '+05:30', country: 'India',     orgUrl: 'https://flipseer.com/predictions/isl',         seasonStart: '2026-09-01' },
+    'EPL':      { tz: '+00:00', country: 'England',   orgUrl: 'https://flipseer.com/predictions/epl',         seasonStart: '2026-08-16' },
+    'UCL':      { tz: '+01:00', country: 'Europe',    orgUrl: 'https://flipseer.com/predictions/ucl',         seasonStart: '2026-09-16' },
+    'Ghana PL': { tz: '+00:00', country: 'Ghana',     orgUrl: 'https://flipseer.com/predictions/ghana-pl',    seasonStart: '2026-10-01' },
   };
-  const meta = competitionMeta[competition] || { tz: '+00:00', country: 'International', orgUrl: 'https://flipseer.com' };
+  const meta = competitionMeta[competition] || { tz: '+00:00', country: 'International', orgUrl: 'https://flipseer.com', seasonStart: '2026-08-01' };
 
   const startDate = kickoffUtc
     ? kickoffUtc.replace('Z', meta.tz === '+00:00' ? 'Z' : meta.tz)
@@ -218,6 +218,12 @@ export default async function MatchPage({ params }: Props) {
           '@id': `${tournamentUrls[competition] || 'https://flipseer.com'}#tournament`,
           'name': competition,
           'url': tournamentUrls[competition] || 'https://flipseer.com',
+          'startDate': meta.seasonStart,
+          'location': {
+            '@type': 'Place',
+            'name': meta.country,
+            'address': { '@type': 'PostalAddress', 'addressCountry': meta.country },
+          },
         },
         'description': isCompleted
           ? `${home} ${match.home_score}-${match.away_score} ${away}. ${communityStats.total} Flipseer users predicted this ${competition} match.`
