@@ -1,5 +1,11 @@
 'use client';
 import { useState, useEffect } from 'react';
+import { createClient } from '@supabase/supabase-js';
+
+const supabase = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+);
 
 const COUNTRY_FLAGS: { [key: string]: string } = {
   'IN': '🇮🇳', 'BR': '🇧🇷', 'AR': '🇦🇷', 'FR': '🇫🇷', 'DE': '🇩🇪',
@@ -42,6 +48,171 @@ function TeamLogo({ logo, name, size = 48 }: { logo: string | null; name: string
   );
 }
 
+function WinShareCard({
+  home, away, competition, slug, match,
+  userPrediction, userProfile, displayHomeScore, displayAwayScore,
+}: {
+  home: string; away: string; competition: string; slug: string; match: any;
+  userPrediction: any; userProfile: any;
+  displayHomeScore: number; displayAwayScore: number;
+}) {
+  const [shareCopied, setShareCopied] = useState(false);
+
+  const correctOutcome =
+    displayHomeScore > displayAwayScore ? 'home' :
+    displayHomeScore < displayAwayScore ? 'away' : 'draw';
+
+  const userWon = userPrediction?.predicted_outcome === correctOutcome;
+
+  if (!userWon) return null;
+
+  const accuracyPct = userProfile?.accuracy_pct
+    ? Math.round(Number(userProfile.accuracy_pct))
+    : null;
+  const streak = userProfile?.streak ?? 0;
+  const totalPoints = userProfile?.total_points ?? 0;
+  const rank = userProfile?.rank || null;
+  const rankIcon = userProfile?.rank_icon || '⚽';
+  const username = userProfile?.username || 'You';
+
+  const predictedOutcomeLabel =
+    userPrediction.predicted_outcome === 'home' ? `${home} Win` :
+    userPrediction.predicted_outcome === 'away' ? `${away} Win` : 'Draw';
+
+  const hasScorePrediction =
+    userPrediction.predicted_home_score !== null &&
+    userPrediction.predicted_away_score !== null;
+
+  const exactScore =
+    hasScorePrediction &&
+    userPrediction.predicted_home_score === displayHomeScore &&
+    userPrediction.predicted_away_score === displayAwayScore;
+
+  const shareText = [
+    exactScore
+      ? `🎯 Exact score! I called ${home} ${displayHomeScore}-${displayAwayScore} ${away} on Flipseer!`
+      : `✅ Called it! ${home} ${displayHomeScore}-${displayAwayScore} ${away} — I predicted ${predictedOutcomeLabel}`,
+    ``,
+    streak > 1 ? `🔥 ${streak}-match winning streak` : '',
+    accuracyPct !== null ? `📊 ${accuracyPct}% prediction accuracy` : '',
+    rank ? `${rankIcon} Rank: ${rank}` : '',
+    ``,
+    `Build your football reputation → flipseer.com/matches/${slug}`,
+    `No betting · permanent record · #Flipseer`,
+  ].filter(line => line !== undefined && !(line === '' && true)).join('\n').replace(/\n{3,}/g, '\n\n');
+
+  const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
+
+  return (
+    <div style={{
+      background: exactScore
+        ? 'linear-gradient(135deg, #0D2B14 0%, #1A4A1A 100%)'
+        : 'linear-gradient(135deg, #0D2B14 0%, #0D3A1A 100%)',
+      border: exactScore ? '2px solid #2E9E5E' : '1px solid #1A7A4A',
+      borderRadius: '16px',
+      padding: '24px',
+      marginBottom: '24px',
+      position: 'relative',
+      overflow: 'hidden',
+    }}>
+      {/* Glow effect */}
+      <div style={{
+        position: 'absolute', top: 0, right: 0,
+        width: '120px', height: '120px',
+        background: 'radial-gradient(circle, rgba(46,158,94,0.15) 0%, transparent 70%)',
+        pointerEvents: 'none',
+      }} />
+
+      {/* Header */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
+        <div style={{ fontSize: '36px' }}>{exactScore ? '🎯' : '✅'}</div>
+        <div>
+          <div style={{ color: '#2E9E5E', fontWeight: 'bold', fontSize: '18px', fontFamily: 'Georgia, serif' }}>
+            {exactScore ? 'Exact Score! You nailed it.' : 'You called it right!'}
+          </div>
+          <div style={{ color: '#6B7280', fontSize: '12px', marginTop: '2px' }}>
+            @{username} · predicted {predictedOutcomeLabel}
+            {hasScorePrediction ? ` · ${userPrediction.predicted_home_score}-${userPrediction.predicted_away_score}` : ''}
+          </div>
+        </div>
+      </div>
+
+      {/* Stats row */}
+      <div style={{ display: 'flex', gap: '8px', marginBottom: '20px', flexWrap: 'wrap' }}>
+        {accuracyPct !== null && (
+          <div style={{ backgroundColor: 'rgba(46,158,94,0.1)', border: '1px solid #1A7A4A', borderRadius: '8px', padding: '10px 14px', textAlign: 'center', flex: 1, minWidth: '70px' }}>
+            <div style={{ color: '#2E9E5E', fontWeight: 'bold', fontSize: '20px' }}>{accuracyPct}%</div>
+            <div style={{ color: '#6B7280', fontSize: '10px', marginTop: '2px' }}>Accuracy</div>
+          </div>
+        )}
+        {streak > 0 && (
+          <div style={{ backgroundColor: 'rgba(46,158,94,0.1)', border: '1px solid #1A7A4A', borderRadius: '8px', padding: '10px 14px', textAlign: 'center', flex: 1, minWidth: '70px' }}>
+            <div style={{ color: '#F59E0B', fontWeight: 'bold', fontSize: '20px' }}>🔥{streak}</div>
+            <div style={{ color: '#6B7280', fontSize: '10px', marginTop: '2px' }}>Streak</div>
+          </div>
+        )}
+        {totalPoints > 0 && (
+          <div style={{ backgroundColor: 'rgba(46,158,94,0.1)', border: '1px solid #1A7A4A', borderRadius: '8px', padding: '10px 14px', textAlign: 'center', flex: 1, minWidth: '70px' }}>
+            <div style={{ color: '#2E9E5E', fontWeight: 'bold', fontSize: '20px' }}>{totalPoints}</div>
+            <div style={{ color: '#6B7280', fontSize: '10px', marginTop: '2px' }}>Points</div>
+          </div>
+        )}
+        {rank && (
+          <div style={{ backgroundColor: 'rgba(46,158,94,0.1)', border: '1px solid #1A7A4A', borderRadius: '8px', padding: '10px 14px', textAlign: 'center', flex: 1, minWidth: '70px' }}>
+            <div style={{ color: 'white', fontWeight: 'bold', fontSize: '16px' }}>{rankIcon}</div>
+            <div style={{ color: '#6B7280', fontSize: '10px', marginTop: '2px' }}>{rank}</div>
+          </div>
+        )}
+      </div>
+
+      {/* Share buttons */}
+      <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+        <a
+          href={whatsappUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{
+            flex: 1,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '8px',
+            backgroundColor: '#25D366',
+            color: 'white',
+            padding: '12px 20px',
+            borderRadius: '10px',
+            textDecoration: 'none',
+            fontSize: '14px',
+            fontWeight: 'bold',
+            minWidth: '140px',
+          }}
+        >
+          📱 Share on WhatsApp
+        </a>
+        <button
+          onClick={() => {
+            navigator.clipboard.writeText(shareText).catch(() => {});
+            setShareCopied(true);
+            setTimeout(() => setShareCopied(false), 2000);
+          }}
+          style={{
+            backgroundColor: 'transparent',
+            color: '#9CA3AF',
+            border: '1px solid #1A3A1A',
+            padding: '12px 20px',
+            borderRadius: '10px',
+            fontSize: '14px',
+            cursor: 'pointer',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {shareCopied ? '✅ Copied' : '🔗 Copy'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function MatchPageClient({ home, away, slug, match, predictions, communityStats, h2hMatches = [], relatedMatches = [] }: Props) {
   const [copied, setCopied] = useState(false);
   const [liveScore, setLiveScore] = useState<{ home: number; away: number } | null>(
@@ -52,11 +223,14 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
   const [liveStatus, setLiveStatus] = useState<string>(match?.status || 'upcoming');
   const [lastUpdated, setLastUpdated] = useState<string>('');
   const [events, setEvents] = useState<any[]>([]);
-  // HYDRATION FIX: date formatting is locale/timezone-dependent — must be client-only
   const [kickoffDisplay, setKickoffDisplay] = useState<string>('');
   const [h2hDates, setH2hDates] = useState<string[]>([]);
 
-  // HYDRATION FIX: populate date strings client-side only, after mount
+  // Win-share card state
+  const [userPrediction, setUserPrediction] = useState<any>(null);
+  const [userProfile, setUserProfile] = useState<any>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+
   useEffect(() => {
     if (match?.kickoff) {
       const utc = match.kickoff.endsWith('Z') ? match.kickoff : match.kickoff.replace(' ', 'T') + 'Z';
@@ -70,6 +244,41 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
       return new Date(utc).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' });
     }));
   }, [match?.kickoff, h2hMatches]);
+
+  // Fetch logged-in user's prediction + profile for win-share card
+  useEffect(() => {
+    if (!match?.id) { setAuthChecked(true); return; }
+
+    const fetchUserData = async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session?.user) { setAuthChecked(true); return; }
+
+        const userId = session.user.id;
+
+        const [predRes, profileRes] = await Promise.all([
+          supabase
+            .from('predictions')
+            .select('predicted_outcome, predicted_home_score, predicted_away_score, confidence_pct')
+            .eq('match_id', match.id)
+            .eq('user_id', userId)
+            .limit(1)
+            .single(),
+          supabase
+            .from('profiles')
+            .select('username, accuracy_pct, total_points, streak, best_streak, rank, rank_icon, country')
+            .eq('id', userId)
+            .single(),
+        ]);
+
+        if (predRes.data) setUserPrediction(predRes.data);
+        if (profileRes.data) setUserProfile(profileRes.data);
+      } catch (_) {}
+      setAuthChecked(true);
+    };
+
+    fetchUserData();
+  }, [match?.id]);
 
   useEffect(() => {
     const kickoffPassed = match?.kickoff
@@ -126,7 +335,7 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
                 setLiveScore({ home: data.home_score ?? 0, away: data.away_score ?? 0 });
               }
             })
-            .catch(() => {});
+            .catch(() => {};
         }
       } catch (_) {}
     };
@@ -162,7 +371,6 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
 
   const competition = match?.competition?.replace(' 2026/27', '') || 'Football';
 
-  // Build lock time string for share text
   const lockTimeStr = (() => {
     if (!match?.kickoff || !isUpcoming) return '';
     const utc = match.kickoff.endsWith('Z') ? match.kickoff : match.kickoff.replace(' ', 'T') + 'Z';
@@ -172,7 +380,6 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
     return `🕐 Lock closes ${time} on ${date}`;
   })();
 
-  // Dynamic share text with community split and lock time
   const shareText = [
     `⚽ ${home} vs ${away} — ${competition}`,
     lockTimeStr,
@@ -183,7 +390,6 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
     `No betting · permanent record · #Flipseer`,
   ].filter(Boolean).join('\n');
 
-  // Auth URL with return redirect
   const authUrl = `/auth?next=/matches/${encodeURIComponent(slug)}`;
 
   const getEventIcon = (e: any) => {
@@ -201,7 +407,6 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
     return '•';
   };
 
-  // H2H summary stats
   let homeWins = 0, draws = 0, awayWins = 0;
   h2hMatches.forEach(m => {
     if (m.home_score === null || m.away_score === null) return;
@@ -226,7 +431,6 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
         </p>
 
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', marginBottom: '20px', flexWrap: 'nowrap' }}>
-          {/* Home team */}
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '8px', minWidth: '80px' }}>
             {homeLogo && (
               <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
@@ -236,7 +440,6 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
             <h2 style={{ fontFamily: 'Georgia, serif', fontSize: 'clamp(14px, 3.5vw, 36px)', margin: 0, textAlign: 'right' }}>{home}</h2>
           </div>
 
-          {/* Score / vs */}
           <div style={{ textAlign: 'center', flexShrink: 0 }}>
             {isCompleted ? (
               <div style={{ backgroundColor: '#0D2B14', border: '1px solid #1A7A4A', borderRadius: '10px', padding: '8px 16px' }}>
@@ -263,7 +466,6 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
             )}
           </div>
 
-          {/* Away team */}
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '8px', minWidth: '80px' }}>
             {awayLogo && (
               <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
@@ -282,7 +484,6 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
 
         <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
           {isUpcoming && (
-            // FIX: was href="/predict" — now sends to auth with return URL
             <a href={authUrl} style={{ backgroundColor: '#2E9E5E', color: 'white', padding: '12px 28px', borderRadius: '10px', textDecoration: 'none', fontSize: '15px', fontWeight: 'bold' }}>
               ⚽ Predict This Match →
             </a>
@@ -299,6 +500,21 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
       </div>
 
       <div style={{ maxWidth: '700px', margin: '0 auto', padding: '32px 20px 0' }}>
+
+        {/* WIN SHARE CARD — shown only to logged-in users who predicted correctly */}
+        {authChecked && isCompleted && userPrediction && userProfile && (
+          <WinShareCard
+            home={home}
+            away={away}
+            competition={competition}
+            slug={slug}
+            match={match}
+            userPrediction={userPrediction}
+            userProfile={userProfile}
+            displayHomeScore={displayHomeScore}
+            displayAwayScore={displayAwayScore}
+          />
+        )}
 
         {/* TELEGRAM CTA BANNER */}
         <a
@@ -398,7 +614,6 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
           <div style={{ backgroundColor: '#0D2B14', border: '1px solid #1A7A4A', borderRadius: '14px', padding: '32px', textAlign: 'center', marginBottom: '24px' }}>
             <div style={{ fontSize: '40px', marginBottom: '12px' }}>🎯</div>
             <p style={{ color: '#6B7280', fontSize: '15px', margin: '0 0 16px 0' }}>No predictions yet — be the first to call it!</p>
-            {/* FIX: was href="/predict" — now sends to auth with return URL */}
             <a href={authUrl} style={{ display: 'inline-block', backgroundColor: '#1A7A4A', color: 'white', padding: '12px 28px', borderRadius: '8px', textDecoration: 'none', fontWeight: 'bold', fontSize: '14px' }}>
               Make Your Prediction →
             </a>
@@ -417,7 +632,6 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
                 const flag = COUNTRY_FLAGS[p.profiles?.country] || '🌍';
                 const hasScore = p.predicted_home_score !== null && p.predicted_away_score !== null;
                 return (
-                  // DEAD CLICK FIX: whole row is now a link, not just the @username text
                   <a key={i} href={`/u/${p.profiles?.username}`} style={{ backgroundColor: '#0D2B14', border: '1px solid #1A3A1A', borderRadius: '10px', padding: '12px 16px', display: 'flex', alignItems: 'center', gap: '12px', textDecoration: 'none', color: 'inherit' }}>
                     <span style={{ fontSize: '18px' }}>{flag}</span>
                     <div style={{ flex: 1 }}>
@@ -436,22 +650,13 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
           </div>
         )}
 
-        {/* INLINE H2H SUMMARY */}
+        {/* H2H */}
         {h2hMatches.length > 0 && (
           <div style={{ backgroundColor: '#0D2B14', border: '1px solid #1A3A1A', borderRadius: '14px', padding: '20px', marginBottom: '24px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
               <h2 style={{ fontFamily: 'Georgia, serif', fontSize: '18px', margin: 0 }}>📊 Head to Head</h2>
-              <a
-                href={`/tools/h2h?a=${encodeURIComponent(home)}&b=${encodeURIComponent(away)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{ fontSize: '12px', color: '#2E9E5E', textDecoration: 'none' }}
-              >
-                Full card →
-              </a>
+              <a href={`/tools/h2h?a=${encodeURIComponent(home)}&b=${encodeURIComponent(away)}`} target="_blank" rel="noopener noreferrer" style={{ fontSize: '12px', color: '#2E9E5E', textDecoration: 'none' }}>Full card →</a>
             </div>
-
-            {/* W-D-L summary row */}
             <div style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
               <div style={{ flex: 1, textAlign: 'center', backgroundColor: '#0D1F0F', borderRadius: '8px', padding: '10px 4px' }}>
                 <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#2E9E5E' }}>{homeWins}</div>
@@ -466,13 +671,9 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
                 <div style={{ fontSize: '11px', color: '#6B7280', marginTop: '2px' }}>{away.split(' ')[0]} W</div>
               </div>
             </div>
-
-            {/* Last 5 results */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               {h2hMatches.map((m, i) => {
                 const homeIsHome = m.home_team === home;
-                const displayHome = m.home_team;
-                const displayAway = m.away_team;
                 const hs = m.home_score ?? 0;
                 const as_ = m.away_score ?? 0;
                 const homeGoals = homeIsHome ? hs : as_;
@@ -481,88 +682,36 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
                 const resultColor = result === 'W' ? '#2E9E5E' : result === 'L' ? '#EF4444' : '#9CA3AF';
                 return (
                   <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', padding: '6px 0', borderBottom: i < h2hMatches.length - 1 ? '1px solid #1A3A1A' : 'none' }}>
-                    {/* Home logo */}
                     <div style={{ width: '20px', height: '20px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                       {(homeIsHome ? m.home_team_logo : m.away_team_logo) && (
-                        <img
-                          src={(homeIsHome ? m.home_team_logo : m.away_team_logo)!}
-                          alt={displayHome}
-                          width={18}
-                          height={18}
-                          style={{ objectFit: 'contain' }}
-                          onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                        />
+                        <img src={(homeIsHome ? m.home_team_logo : m.away_team_logo)!} alt={m.home_team} width={18} height={18} style={{ objectFit: 'contain' }} onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
                       )}
                     </div>
-                    <span style={{ flex: 1, color: '#D1D5DB', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {displayHome}
-                    </span>
-                    <span style={{ color: 'white', fontWeight: 'bold', fontFamily: 'Georgia, serif', fontSize: '13px', flexShrink: 0 }}>
-                      {hs} - {as_}
-                    </span>
-                    <span style={{ flex: 1, color: '#D1D5DB', textAlign: 'right', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {displayAway}
-                    </span>
-                    {/* Away logo */}
+                    <span style={{ flex: 1, color: '#D1D5DB', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.home_team}</span>
+                    <span style={{ color: 'white', fontWeight: 'bold', fontFamily: 'Georgia, serif', fontSize: '13px', flexShrink: 0 }}>{hs} - {as_}</span>
+                    <span style={{ flex: 1, color: '#D1D5DB', textAlign: 'right', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.away_team}</span>
                     <div style={{ width: '20px', height: '20px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                       {(homeIsHome ? m.away_team_logo : m.home_team_logo) && (
-                        <img
-                          src={(homeIsHome ? m.away_team_logo : m.home_team_logo)!}
-                          alt={displayAway}
-                          width={18}
-                          height={18}
-                          style={{ objectFit: 'contain' }}
-                          onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                        />
+                        <img src={(homeIsHome ? m.away_team_logo : m.home_team_logo)!} alt={m.away_team} width={18} height={18} style={{ objectFit: 'contain' }} onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
                       )}
                     </div>
-                    <span style={{ width: '20px', textAlign: 'center', fontWeight: 'bold', fontSize: '11px', color: resultColor, flexShrink: 0 }}>
-                      {result}
-                    </span>
-                    <span style={{ color: '#4B5563', fontSize: '11px', flexShrink: 0, minWidth: '52px', textAlign: 'right' }}>
-                      {h2hDates[i] || ''}
-                    </span>
+                    <span style={{ width: '20px', textAlign: 'center', fontWeight: 'bold', fontSize: '11px', color: resultColor, flexShrink: 0 }}>{result}</span>
+                    <span style={{ color: '#4B5563', fontSize: '11px', flexShrink: 0, minWidth: '52px', textAlign: 'right' }}>{h2hDates[i] || ''}</span>
                   </div>
                 );
               })}
             </div>
-
-            <a
-              href={`/tools/h2h?a=${encodeURIComponent(home)}&b=${encodeURIComponent(away)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{ display: 'block', marginTop: '14px', textAlign: 'center', backgroundColor: '#0D1F0F', border: '1px solid #1A3A1A', borderRadius: '8px', padding: '10px', color: '#2E9E5E', fontSize: '13px', fontWeight: 'bold', textDecoration: 'none' }}
-            >
+            <a href={`/tools/h2h?a=${encodeURIComponent(home)}&b=${encodeURIComponent(away)}`} target="_blank" rel="noopener noreferrer" style={{ display: 'block', marginTop: '14px', textAlign: 'center', backgroundColor: '#0D1F0F', border: '1px solid #1A3A1A', borderRadius: '8px', padding: '10px', color: '#2E9E5E', fontSize: '13px', fontWeight: 'bold', textDecoration: 'none' }}>
               📤 Generate shareable H2H card →
             </a>
           </div>
         )}
 
-        {/* H2H LINK (shown when no history exists) */}
         {h2hMatches.length === 0 && (
-          <a
-            href={`/tools/h2h?a=${encodeURIComponent(home)}&b=${encodeURIComponent(away)}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              backgroundColor: '#0D2B14',
-              border: '1px solid #1A3A1A',
-              borderRadius: '14px',
-              padding: '16px 20px',
-              marginBottom: '24px',
-              textDecoration: 'none',
-            }}
-          >
+          <a href={`/tools/h2h?a=${encodeURIComponent(home)}&b=${encodeURIComponent(away)}`} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#0D2B14', border: '1px solid #1A3A1A', borderRadius: '14px', padding: '16px 20px', marginBottom: '24px', textDecoration: 'none' }}>
             <div>
-              <div style={{ color: 'white', fontWeight: 'bold', fontSize: '14px' }}>
-                📊 {home} vs {away} — all-time H2H record
-              </div>
-              <div style={{ color: '#6B7280', fontSize: '12px', marginTop: '2px' }}>
-                Win rates · last 5 results · shareable card
-              </div>
+              <div style={{ color: 'white', fontWeight: 'bold', fontSize: '14px' }}>📊 {home} vs {away} — all-time H2H record</div>
+              <div style={{ color: '#6B7280', fontSize: '12px', marginTop: '2px' }}>Win rates · last 5 results · shareable card</div>
             </div>
             <span style={{ color: '#2E9E5E', fontSize: '13px', whiteSpace: 'nowrap', marginLeft: '12px' }}>View →</span>
           </a>
@@ -581,7 +730,7 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
           </p>
         </div>
 
-        {/* MORE LIGA 1 PREDICTIONS */}
+        {/* MORE LIGA 1 */}
         {relatedMatches.length > 0 && (
           <div style={{ marginBottom: '24px' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
@@ -590,24 +739,8 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               {relatedMatches.map((m) => (
-                <a
-                  key={m.slug}
-                  href={`/matches/${m.slug}`}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    backgroundColor: '#0D2B14',
-                    border: '1px solid #1A3A1A',
-                    borderRadius: '10px',
-                    padding: '12px 16px',
-                    textDecoration: 'none',
-                    color: 'inherit',
-                  }}
-                >
-                  <span style={{ fontSize: '13px', fontWeight: 600 }}>
-                    {m.home_team} vs {m.away_team}
-                  </span>
+                <a key={m.slug} href={`/matches/${m.slug}`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#0D2B14', border: '1px solid #1A3A1A', borderRadius: '10px', padding: '12px 16px', textDecoration: 'none', color: 'inherit' }}>
+                  <span style={{ fontSize: '13px', fontWeight: 600 }}>{m.home_team} vs {m.away_team}</span>
                   <span style={{ fontSize: '11px', color: '#6B7280' }}>Predict →</span>
                 </a>
               ))}
@@ -624,7 +757,6 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
           <p style={{ color: '#6B7280', fontSize: '13px', margin: '0 0 16px 0' }}>
             Predict. Lock before kickoff. Build your permanent football record.
           </p>
-          {/* FIX: added ?next= so user returns here after auth */}
           <a href={authUrl} style={{ display: 'inline-block', backgroundColor: '#1A7A4A', color: 'white', padding: '14px 32px', borderRadius: '10px', textDecoration: 'none', fontSize: '15px', fontWeight: 'bold' }}>
             Predict Free →
           </a>
