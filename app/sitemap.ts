@@ -24,7 +24,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   async function fetchMatchBatch(from: number, to: number) {
     const { data } = await supabase
       .from('matches')
-      .select('slug, kickoff, status, prediction_count')
+      .select('slug, kickoff, status, prediction_count, updated_at')
       .not('slug', 'is', null)
       .order('kickoff', { ascending: false })
       .range(from, to)
@@ -42,21 +42,34 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const matchPages: MetadataRoute.Sitemap = allMatches
     .filter((m) => {
       if (!m.slug || m.slug.trim() === '') return false
-      // Always include upcoming and live regardless of prediction count
       if (m.status === 'upcoming' || m.status === 'live') return true
-      // Completed: only if they have predictions
       if (m.status === 'completed' && m.prediction_count > 0) return true
-      // Exclude cancelled and completed with zero predictions
       return false
     })
     .map((m) => {
-      const kickoffDate = m.kickoff ? new Date(m.kickoff) : null
-      const lastModified = kickoffDate && kickoffDate <= now ? kickoffDate : now
+      // Use updated_at if available — that's when the row actually changed (score came in, status flipped)
+      // Fall back to kickoff for upcoming matches, then now
+      const lastModified = m.updated_at
+        ? new Date(m.updated_at)
+        : m.kickoff
+        ? new Date(m.kickoff)
+        : now
+
+      // Upcoming with predictions = higher value page (social proof exists)
+      const hasActivity = (m.prediction_count ?? 0) > 0
+      const priority =
+        m.status === 'completed' ? (hasActivity ? 0.7 : 0.6) :
+        m.status === 'live'      ? 0.95 :
+        hasActivity              ? 0.85 : 0.75
+
       return {
         url: `${base}/matches/${m.slug}`,
         lastModified,
-        changeFrequency: (m.status === 'completed' ? 'monthly' : 'daily') as 'monthly' | 'daily',
-        priority: m.status === 'completed' ? 0.65 : 0.8,
+        changeFrequency: (
+          m.status === 'completed' ? 'monthly' :
+          m.status === 'live'      ? 'hourly'  : 'daily'
+        ) as 'monthly' | 'hourly' | 'daily',
+        priority,
       }
     })
 
