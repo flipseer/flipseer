@@ -97,18 +97,15 @@ function ShareCard({ prediction, matchName, username, onClose }: {
 export default function JournalClient({
   profile,
   predictions,
-  matches,
   badges,
   username,
-  isOwner,
 }: {
   profile: any;
   predictions: any[];
-  matches: any[];
   badges: any[];
   username: string;
-  isOwner: boolean;
 }) {
+  const isOwner = false;
   const [activeFilter, setActiveFilter] = useState<'all' | 'correct' | 'wrong' | 'pending'>('all');
   const [shareCard, setShareCard] = useState<any>(null);
 
