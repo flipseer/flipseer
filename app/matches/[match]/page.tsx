@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   const { data: matches } = await supabase
     .from('matches')
-    .select('id, home_team, away_team, competition, kickoff, home_score, away_score, status, prediction_count')
+    .select('id, home_team, away_team, competition, kickoff, home_score, away_score, status')
     .eq('slug', slug)
     .limit(1);
 
@@ -32,9 +32,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     ? ` | Result: ${match.home_score}-${match.away_score}`
     : '';
 
-  const robotsDirective = isCompleted && (match?.prediction_count ?? 0) === 0
-    ? 'noindex,follow'
-    : 'index,follow';
+  const robotsDirective = 'index,follow';
 
   const kickoffDate = match?.kickoff
     ? new Date(match.kickoff).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
@@ -183,7 +181,6 @@ export default async function MatchPage({ params }: Props) {
   const jsonLd: any = {
     '@context': 'https://schema.org',
     '@graph': [
-      // ── 1. The match event ───────────────────────────────────────────────
       {
         '@type': 'SportsEvent',
         '@id': `https://flipseer.com/matches/${slug}#event`,
@@ -236,8 +233,6 @@ export default async function MatchPage({ params }: Props) {
           },
         }),
       },
-
-      // ── 2. Flipseer prediction data feed ─────────────────────────────────
       {
         '@type': 'DataFeed',
         '@id': `https://flipseer.com/matches/${slug}#predictions`,
