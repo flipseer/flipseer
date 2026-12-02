@@ -1,18 +1,19 @@
 import { MetadataRoute } from 'next'
 import { createClient } from '@supabase/supabase-js'
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-)
-
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = 'https://flipseer.com'
+
+  const supabase = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  )
 
   const staticPages: MetadataRoute.Sitemap = [
     { url: `${base}/`,                     priority: 1.0,  changeFrequency: 'daily'  },
     { url: `${base}/leaderboard`,          priority: 0.9,  changeFrequency: 'daily'  },
     { url: `${base}/predict`,              priority: 0.9,  changeFrequency: 'daily'  },
+    { url: `${base}/matches`,              priority: 0.9,  changeFrequency: 'daily'  },
     { url: `${base}/premier-league`,       priority: 0.85, changeFrequency: 'daily'  },
     { url: `${base}/ucl`,                  priority: 0.85, changeFrequency: 'daily'  },
     { url: `${base}/indian-super-league`,  priority: 0.8,  changeFrequency: 'daily'  },
@@ -21,46 +22,39 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/track-record`,         priority: 0.8,  changeFrequency: 'daily'  },
   ]
 
+  // Fetch ALL matches with slugs — in batches of 500
   async function fetchMatchBatch(from: number, to: number) {
     const { data } = await supabase
       .from('matches')
-      .select('slug, kickoff, status, prediction_count, updated_at')
+      .select('slug, kickoff, status, updated_at')
       .not('slug', 'is', null)
       .order('kickoff', { ascending: false })
       .range(from, to)
     return data ?? []
   }
 
-  const [batch1, batch2] = await Promise.all([
+  const [batch1, batch2, batch3, batch4] = await Promise.all([
     fetchMatchBatch(0, 499),
     fetchMatchBatch(500, 999),
+    fetchMatchBatch(1000, 1499),
+    fetchMatchBatch(1500, 1999),
   ])
 
-  const allMatches = [...batch1, ...batch2]
+  const allMatches = [...batch1, ...batch2, ...batch3, ...batch4]
   const now = new Date()
 
   const matchPages: MetadataRoute.Sitemap = allMatches
-    .filter((m) => {
-      if (!m.slug || m.slug.trim() === '') return false
-      if (m.status === 'upcoming' || m.status === 'live') return true
-      if (m.status === 'completed' && m.prediction_count > 0) return true
-      return false
-    })
+    .filter((m) => m.slug && m.slug.trim() !== '')
     .map((m) => {
-      // Use updated_at if available — that's when the row actually changed (score came in, status flipped)
-      // Fall back to kickoff for upcoming matches, then now
       const lastModified = m.updated_at
         ? new Date(m.updated_at)
         : m.kickoff
         ? new Date(m.kickoff)
         : now
 
-      // Upcoming with predictions = higher value page (social proof exists)
-      const hasActivity = (m.prediction_count ?? 0) > 0
       const priority =
-        m.status === 'completed' ? (hasActivity ? 0.7 : 0.6) :
         m.status === 'live'      ? 0.95 :
-        hasActivity              ? 0.85 : 0.75
+        m.status === 'upcoming'  ? 0.8  : 0.7
 
       return {
         url: `${base}/matches/${m.slug}`,
@@ -73,10 +67,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       }
     })
 
+  // Top predictors only (3+ predictions)
   const { data: profiles } = await supabase
     .from('profiles')
     .select('username, updated_at')
-    .gt('prediction_count', 2)
     .not('username', 'is', null)
     .order('total_points', { ascending: false })
     .limit(500)
