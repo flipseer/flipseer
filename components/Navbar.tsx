@@ -126,6 +126,13 @@ export default function Navbar() {
             )}
           </div>
 
+          {/* STUDIO — logged-in only */}
+          {user && (
+            <Link href="/studio" className="nav-link" style={{ color: isActive('/studio') ? '#2ECC71' : '#2ECC71', textDecoration: 'none', fontSize: '12px', padding: '5px 10px', borderRadius: '6px', border: '1px solid rgba(46,204,113,0.4)', fontWeight: isActive('/studio') ? 'bold' : 'normal', whiteSpace: 'nowrap', backgroundColor: isActive('/studio') ? 'rgba(46,204,113,0.12)' : 'transparent', transition: 'all 0.15s ease' }}>
+              ⚡ Studio
+            </Link>
+          )}
+
           {/* Profile / Sign In */}
           {user ? (
             <Link href="/profile" style={{ color: '#2E9E5E', textDecoration: 'none', fontSize: '12px', padding: '5px 10px', borderRadius: '6px', border: '1px solid #1A7A4A', fontWeight: 'bold', whiteSpace: 'nowrap', backgroundColor: isActive('/profile') ? 'rgba(46,158,94,0.15)' : 'transparent' }}>
@@ -168,6 +175,14 @@ export default function Navbar() {
             <span>📊 H2H Card Generator</span>
             <span style={{ fontSize: '9px', backgroundColor: 'rgba(46,158,94,0.2)', color: '#2E9E5E', padding: '2px 8px', borderRadius: '999px', fontWeight: 'bold' }}>NEW</span>
           </a>
+
+          {/* STUDIO — logged-in only */}
+          {user && (
+            <a href="/studio" style={{ ...mobileLink(isActive('/studio')), color: '#2ECC71', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span>⚡ Creator Studio</span>
+              <span style={{ fontSize: '9px', backgroundColor: 'rgba(46,204,113,0.2)', color: '#2ECC71', padding: '2px 8px', borderRadius: '999px', fontWeight: 'bold' }}>NEW</span>
+            </a>
+          )}
 
           {/* LEAGUES SECTION */}
           <div style={{ borderTop: '1px solid #1A3A1A', marginTop: '6px', paddingTop: '8px' }}>
