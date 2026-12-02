@@ -70,7 +70,7 @@ export default function StudioClient() {
     init();
   }, []);
 
-  const selectedMatch = useMemo(() => matches.find(m => m.id === selectedMatchId), [matches, selectedMatchId]);
+  const selectedMatch = useMemo(() => matches.find(m => String(m.id) === String(selectedMatchId)), [matches, selectedMatchId]);
 
   const grouped = useMemo(() => {
     const g: Record<string, Match[]> = {};
