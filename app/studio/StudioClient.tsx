@@ -117,101 +117,115 @@ export default function StudioClient() {
   };
 
   const creditsLeft = creditsTotal - creditsUsed;
-
-  // ── Styles ──
-  const s = {
-    page: { backgroundColor: '#0D1F0F', minHeight: '100vh', fontFamily: 'Arial, sans-serif', color: 'white', padding: '24px 20px 60px' } as React.CSSProperties,
-    card: { backgroundColor: '#0D2B14', border: '1px solid #1A7A4A', borderRadius: '12px', padding: '20px', marginBottom: '16px' } as React.CSSProperties,
-    btn: { backgroundColor: '#2ECC71', color: '#0D1F0F', border: 'none', borderRadius: '8px', padding: '12px 24px', fontSize: '14px', fontWeight: 'bold', cursor: 'pointer' } as React.CSSProperties,
-    btnOutline: { backgroundColor: 'transparent', color: '#2ECC71', border: '1px solid #2ECC71', borderRadius: '8px', padding: '10px 20px', fontSize: '13px', fontWeight: 'bold', cursor: 'pointer' } as React.CSSProperties,
-    label: { fontSize: '11px', color: '#6B7280', letterSpacing: '0.08em', textTransform: 'uppercase' as const, marginBottom: '4px' },
-    h1: { fontFamily: 'Georgia, serif', fontSize: '24px', marginBottom: '4px' } as React.CSSProperties,
-    tab: (active: boolean) => ({ padding: '8px 16px', border: 'none', borderBottom: active ? '2px solid #2ECC71' : '2px solid transparent', backgroundColor: 'transparent', color: active ? '#2ECC71' : '#6B7280', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' } as React.CSSProperties),
-  };
+  const creditPct = (creditsLeft / creditsTotal) * 100;
+  const creditColor = creditsLeft > 6 ? '#00FF87' : creditsLeft > 3 ? '#F59E0B' : '#EF4444';
 
   if (loading) {
     return (
-      <main style={s.page}>
-        <div style={{ maxWidth: '640px', margin: '0 auto', textAlign: 'center', paddingTop: '80px' }}>
-          <div style={{ fontSize: '32px', marginBottom: '16px' }}>⚡</div>
-          <p style={{ color: '#6B7280' }}>Loading Creator Studio…</p>
+      <main style={{ backgroundColor: '#060D07', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: "'Inter', 'Arial', sans-serif" }}>
+        <div style={{ textAlign: 'center' }}>
+          <div style={{ fontSize: '28px', marginBottom: '12px', letterSpacing: '-1px', color: '#00FF87', fontWeight: 800 }}>⚡</div>
+          <div style={{ fontSize: '12px', color: '#3D5540', letterSpacing: '3px', textTransform: 'uppercase' }}>Initialising Studio</div>
         </div>
       </main>
     );
   }
 
-  // ── Dashboard ──
+  // ── DASHBOARD ──
   if (screen === 'dashboard') {
     return (
-      <main style={s.page}>
-        <div style={{ maxWidth: '640px', margin: '0 auto' }}>
-          <div style={{ marginBottom: '24px' }}>
-            <h1 style={s.h1}>⚡ Creator Studio</h1>
-            <p style={{ color: '#6B7280', fontSize: '13px' }}>AI-powered match briefs for football creators</p>
-          </div>
+      <main style={{ backgroundColor: '#060D07', minHeight: '100vh', fontFamily: "'Inter', 'Arial', sans-serif", color: 'white' }}>
+        <style>{`
+          @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap');
+          .studio-row:hover { background: rgba(0,255,135,0.04) !important; border-color: rgba(0,255,135,0.2) !important; }
+          .gen-btn:hover:not(:disabled) { background: #00E87A !important; transform: translateY(-1px); box-shadow: 0 8px 32px rgba(0,255,135,0.3) !important; }
+          .gen-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+          .tab-btn:hover { color: #00FF87 !important; }
+        `}</style>
 
-          {/* Credits */}
-          <div style={s.card}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-              <div>
-                <div style={s.label}>Monthly Credits</div>
-                <div style={{ fontSize: '28px', fontWeight: 'bold', color: creditsLeft > 3 ? '#2ECC71' : '#F59E0B' }}>{creditsLeft}<span style={{ fontSize: '14px', color: '#6B7280' }}>/{creditsTotal}</span></div>
-              </div>
-              <div style={{ textAlign: 'right' }}>
-                <div style={s.label}>Briefs this month</div>
-                <div style={{ fontSize: '20px', fontWeight: 'bold' }}>{recentBriefs.length}</div>
-              </div>
+        {/* Top bar */}
+        <div style={{ borderBottom: '1px solid #0F2416', backgroundColor: '#070F08', padding: '0 24px' }}>
+          <div style={{ maxWidth: '900px', margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: '52px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <span style={{ fontSize: '16px', fontWeight: 800, letterSpacing: '-0.5px', color: '#00FF87' }}>⚡ CREATOR STUDIO</span>
+              <span style={{ fontSize: '10px', color: '#1A5C2E', backgroundColor: '#0A2914', border: '1px solid #1A5C2E', padding: '2px 8px', borderRadius: '4px', letterSpacing: '1px', fontWeight: 600 }}>BETA</span>
             </div>
-            <div style={{ height: '6px', backgroundColor: '#1A3A1A', borderRadius: '3px', overflow: 'hidden' }}>
-              <div style={{ height: '100%', width: (creditsLeft / creditsTotal * 100) + '%', backgroundColor: creditsLeft > 3 ? '#2ECC71' : '#F59E0B', borderRadius: '3px' }} />
-            </div>
-            <div style={{ marginTop: '8px', fontSize: '11px', color: '#6B7280' }}>Resets on the 1st of each month</div>
-          </div>
-
-          {/* Profile */}
-          {profile && (
-            <div style={{ ...s.card, display: 'flex', gap: '24px' }}>
-              <div>
-                <div style={s.label}>Total Points</div>
-                <div style={{ fontSize: '20px', fontWeight: 'bold', color: '#2ECC71' }}>{profile.total_points || 0}</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <div style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: creditColor, boxShadow: `0 0 6px ${creditColor}` }} />
+                <span style={{ fontSize: '11px', color: '#3D5540', fontFamily: 'JetBrains Mono, monospace' }}>{creditsLeft}/{creditsTotal} credits</span>
               </div>
-              <div>
-                <div style={s.label}>Predictions</div>
-                <div style={{ fontSize: '20px', fontWeight: 'bold' }}>{profile.prediction_count || 0}</div>
-              </div>
-              {profile.username && (
-                <div style={{ marginLeft: 'auto' }}>
-                  <a href={'/u/' + profile.username} style={{ color: '#2ECC71', fontSize: '13px', textDecoration: 'none' }}>View profile →</a>
-                </div>
+              {profile?.username && (
+                <a href={'/u/' + profile.username} style={{ fontSize: '11px', color: '#1A5C2E', textDecoration: 'none', letterSpacing: '0.5px' }}>@{profile.username}</a>
               )}
             </div>
-          )}
+          </div>
+        </div>
 
-          {/* Generate CTA */}
-          <div style={{ ...s.card, border: '1px solid #2ECC71', textAlign: 'center' }}>
-            <div style={{ fontSize: '32px', marginBottom: '12px' }}>✍️</div>
-            <h2 style={{ fontFamily: 'Georgia, serif', fontSize: '18px', marginBottom: '8px' }}>Generate a Match Brief</h2>
-            <p style={{ color: '#6B7280', fontSize: '13px', marginBottom: '16px' }}>Pick an upcoming match and get AI-written social hooks, newsletter copy, and a research brief in seconds.</p>
+        <div style={{ maxWidth: '900px', margin: '0 auto', padding: '32px 24px' }}>
+
+          {/* Stats row */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '1px', backgroundColor: '#0F2416', border: '1px solid #0F2416', borderRadius: '8px', overflow: 'hidden', marginBottom: '24px' }}>
+            {[
+              { label: 'Credits Left', value: creditsLeft, unit: `/${creditsTotal}`, color: creditColor },
+              { label: 'Briefs This Month', value: recentBriefs.length, unit: '', color: '#fff' },
+              { label: 'Total Points', value: profile?.total_points || 0, unit: ' pts', color: '#fff' },
+              { label: 'Predictions', value: profile?.prediction_count || 0, unit: '', color: '#fff' },
+            ].map(({ label, value, unit, color }) => (
+              <div key={label} style={{ backgroundColor: '#080F09', padding: '20px 24px' }}>
+                <div style={{ fontSize: '10px', color: '#2A4A30', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '8px', fontWeight: 600 }}>{label}</div>
+                <div style={{ fontSize: '28px', fontWeight: 800, color, letterSpacing: '-1px', fontFamily: 'JetBrains Mono, monospace', lineHeight: 1 }}>
+                  {value}<span style={{ fontSize: '14px', color: '#2A4A30', fontWeight: 400 }}>{unit}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Credit bar */}
+          <div style={{ marginBottom: '32px' }}>
+            <div style={{ height: '2px', backgroundColor: '#0F2416', borderRadius: '1px', overflow: 'hidden' }}>
+              <div style={{ height: '100%', width: creditPct + '%', backgroundColor: creditColor, borderRadius: '1px', transition: 'width 0.5s ease', boxShadow: `0 0 8px ${creditColor}60` }} />
+            </div>
+            <div style={{ marginTop: '6px', fontSize: '10px', color: '#2A4A30', letterSpacing: '1px' }}>MONTHLY ALLOWANCE · RESETS 1ST OF MONTH</div>
+          </div>
+
+          {/* Main CTA */}
+          <div style={{ backgroundColor: '#080F09', border: '1px solid #0F2416', borderRadius: '8px', padding: '32px', marginBottom: '24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '24px' }}>
+            <div>
+              <div style={{ fontSize: '18px', fontWeight: 700, letterSpacing: '-0.5px', marginBottom: '6px' }}>Generate Match Brief</div>
+              <div style={{ fontSize: '13px', color: '#3D5540', lineHeight: 1.6 }}>AI-written social hooks, newsletter copy &amp; research brief.<br />Pick a match · 1 credit · ~10 seconds.</div>
+            </div>
             {creditsLeft > 0 ? (
-              <button style={s.btn} onClick={() => setScreen('generate')}>Generate Brief — {creditsLeft} credit{creditsLeft !== 1 ? 's' : ''} left</button>
+              <button
+                className="gen-btn"
+                onClick={() => setScreen('generate')}
+                style={{ backgroundColor: '#00FF87', color: '#060D07', border: 'none', borderRadius: '6px', padding: '14px 28px', fontSize: '13px', fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', letterSpacing: '0.3px', transition: 'all 0.15s ease', flexShrink: 0 }}
+              >
+                ⚡ New Brief
+              </button>
             ) : (
-              <div style={{ color: '#F59E0B', fontSize: '13px' }}>Credits exhausted — resets on the 1st</div>
+              <div style={{ fontSize: '12px', color: '#EF4444', border: '1px solid rgba(239,68,68,0.3)', padding: '10px 16px', borderRadius: '6px', whiteSpace: 'nowrap' }}>Credits exhausted</div>
             )}
           </div>
 
           {/* Recent briefs */}
           {recentBriefs.length > 0 && (
             <div>
-              <div style={{ ...s.label, marginBottom: '12px' }}>Recent Briefs</div>
-              {recentBriefs.map(b => (
-                <div key={b.id} style={{ ...s.card, padding: '14px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <div style={{ fontSize: '14px', fontWeight: 'bold' }}>{b.match_label}</div>
-                    <div style={{ fontSize: '11px', color: '#6B7280', marginTop: '2px' }}>{b.competition} · {new Date(b.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</div>
+              <div style={{ fontSize: '10px', color: '#2A4A30', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '12px', fontWeight: 600 }}>Recent Briefs</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '1px', backgroundColor: '#0F2416', border: '1px solid #0F2416', borderRadius: '8px', overflow: 'hidden' }}>
+                {recentBriefs.map((b, i) => (
+                  <div key={b.id} className="studio-row" style={{ backgroundColor: '#080F09', padding: '14px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', border: '1px solid transparent', transition: 'all 0.15s ease', cursor: 'default' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                      <span style={{ fontSize: '10px', color: '#1A5C2E', fontFamily: 'JetBrains Mono, monospace', minWidth: '20px' }}>{String(i + 1).padStart(2, '0')}</span>
+                      <div>
+                        <div style={{ fontSize: '13px', fontWeight: 600 }}>{b.match_label}</div>
+                        <div style={{ fontSize: '11px', color: '#2A4A30', marginTop: '2px' }}>{b.competition?.replace(' 2026/27', '')} · {new Date(b.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>
+                      </div>
+                    </div>
+                    <div style={{ fontSize: '10px', color: '#1A5C2E', fontFamily: 'JetBrains Mono, monospace', border: '1px solid #0F2416', padding: '3px 8px', borderRadius: '4px' }}>−1 credit</div>
                   </div>
-                  <div style={{ fontSize: '11px', color: '#2ECC71' }}>1 credit</div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           )}
         </div>
@@ -219,87 +233,197 @@ export default function StudioClient() {
     );
   }
 
-  // ── Generate ──
+  // ── GENERATE ──
   if (screen === 'generate') {
     return (
-      <main style={s.page}>
-        <div style={{ maxWidth: '640px', margin: '0 auto' }}>
-          <button onClick={() => setScreen('dashboard')} style={{ background: 'none', border: 'none', color: '#6B7280', cursor: 'pointer', fontSize: '13px', marginBottom: '20px', padding: 0 }}>← Back</button>
-          <h1 style={s.h1}>Generate Brief</h1>
-          <p style={{ color: '#6B7280', fontSize: '13px', marginBottom: '24px' }}>Costs 1 credit · {creditsLeft} remaining</p>
+      <main style={{ backgroundColor: '#060D07', minHeight: '100vh', fontFamily: "'Inter', 'Arial', sans-serif", color: 'white' }}>
+        <style>{`
+          @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap');
+          .gen-btn:hover:not(:disabled) { background: #00E87A !important; transform: translateY(-1px); box-shadow: 0 8px 32px rgba(0,255,135,0.3) !important; }
+          .gen-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+          select option { background: #080F09; }
+          select:focus { outline: none; border-color: #00FF87 !important; box-shadow: 0 0 0 2px rgba(0,255,135,0.1) !important; }
+        `}</style>
 
-          <div style={s.card}>
-            <label style={{ display: 'block', marginBottom: '16px' }}>
-              <div style={s.label}>Select Match</div>
-              <select
-                value={selectedMatchId}
-                onChange={e => setSelectedMatchId(e.target.value)}
-                style={{ width: '100%', backgroundColor: '#0D1F0F', color: 'white', border: '1px solid #1A7A4A', borderRadius: '8px', padding: '10px 12px', fontSize: '14px', marginTop: '6px' }}
-              >
-                <option value="">— Pick a match —</option>
-                {Object.entries(grouped).map(([comp, ms]) => (
-                  <optgroup key={comp} label={comp}>
-                    {ms.map(m => (
-                      <option key={m.id} value={m.id}>
-                        {m.home_team} vs {m.away_team}{m.kickoff ? ' · ' + new Date(m.kickoff).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
-
-            {selectedMatch && (
-              <div style={{ backgroundColor: '#0D1F0F', borderRadius: '8px', padding: '12px', marginBottom: '16px', textAlign: 'center' }}>
-                <div style={{ fontSize: '16px', fontWeight: 'bold', marginBottom: '4px' }}>{selectedMatch.home_team} vs {selectedMatch.away_team}</div>
-                <div style={{ fontSize: '12px', color: '#6B7280' }}>
-                  {selectedMatch.competition?.replace(' 2026/27', '')}
-                  {selectedMatch.kickoff ? ' · ' + new Date(selectedMatch.kickoff).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : ''}
-                </div>
-              </div>
-            )}
-
-            {error && <div style={{ color: '#F87171', fontSize: '13px', marginBottom: '12px' }}>{error}</div>}
-
-            <button
-              style={{ ...s.btn, width: '100%', opacity: (!selectedMatchId || generating) ? 0.6 : 1, cursor: (!selectedMatchId || generating) ? 'not-allowed' : 'pointer' }}
-              onClick={handleGenerate}
-              disabled={!selectedMatchId || generating}
-            >
-              {generating ? 'Generating…' : '⚡ Generate Brief'}
-            </button>
+        {/* Top bar */}
+        <div style={{ borderBottom: '1px solid #0F2416', backgroundColor: '#070F08', padding: '0 24px' }}>
+          <div style={{ maxWidth: '900px', margin: '0 auto', display: 'flex', alignItems: 'center', gap: '16px', height: '52px' }}>
+            <button onClick={() => setScreen('dashboard')} style={{ background: 'none', border: 'none', color: '#2A4A30', cursor: 'pointer', fontSize: '18px', padding: 0, lineHeight: 1 }}>←</button>
+            <span style={{ fontSize: '11px', color: '#2A4A30', letterSpacing: '2px', textTransform: 'uppercase' }}>Generate Brief</span>
           </div>
+        </div>
+
+        <div style={{ maxWidth: '640px', margin: '0 auto', padding: '48px 24px' }}>
+
+          {/* Match selector */}
+          <div style={{ marginBottom: '32px' }}>
+            <div style={{ fontSize: '10px', color: '#2A4A30', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '10px', fontWeight: 600 }}>Select Match</div>
+            <select
+              value={selectedMatchId}
+              onChange={e => setSelectedMatchId(e.target.value)}
+              style={{ width: '100%', backgroundColor: '#080F09', color: 'white', border: '1px solid #0F2416', borderRadius: '6px', padding: '14px 16px', fontSize: '14px', fontFamily: 'Inter, Arial, sans-serif', cursor: 'pointer', transition: 'border-color 0.15s ease', appearance: 'none', backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%232A4A30' d='M6 8L1 3h10z'/%3E%3C/svg%3E")`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 16px center' }}
+            >
+              <option value="">— Select a match —</option>
+              {Object.entries(grouped).map(([comp, ms]) => (
+                <optgroup key={comp} label={comp}>
+                  {ms.map(m => (
+                    <option key={m.id} value={m.id}>
+                      {m.home_team} vs {m.away_team}{m.kickoff ? ' · ' + new Date(m.kickoff).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </div>
+
+          {/* Match preview */}
+          {selectedMatch ? (
+            <div style={{ backgroundColor: '#080F09', border: '1px solid #0F2416', borderRadius: '8px', padding: '24px', marginBottom: '32px', textAlign: 'center' }}>
+              <div style={{ fontSize: '11px', color: '#2A4A30', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '12px' }}>{selectedMatch.competition?.replace(' 2026/27', '')}</div>
+              <div style={{ fontSize: '22px', fontWeight: 700, letterSpacing: '-0.5px', marginBottom: '8px' }}>
+                {selectedMatch.home_team} <span style={{ color: '#1A5C2E', fontSize: '16px', fontWeight: 400 }}>vs</span> {selectedMatch.away_team}
+              </div>
+              {selectedMatch.kickoff && (
+                <div style={{ fontSize: '12px', color: '#2A4A30', fontFamily: 'JetBrains Mono, monospace' }}>
+                  {new Date(selectedMatch.kickoff).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div style={{ backgroundColor: '#080F09', border: '1px dashed #0F2416', borderRadius: '8px', padding: '32px', marginBottom: '32px', textAlign: 'center', color: '#1A5C2E', fontSize: '13px' }}>
+              No match selected
+            </div>
+          )}
+
+          {/* What you get */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1px', backgroundColor: '#0F2416', borderRadius: '6px', overflow: 'hidden', marginBottom: '32px' }}>
+            {[
+              { icon: '📱', label: 'Social Hook', desc: 'Twitter/X thread starter' },
+              { icon: '📧', label: 'Newsletter', desc: '150-word blurb' },
+              { icon: '📋', label: 'Research Brief', desc: 'H2H · form · verdict' },
+            ].map(({ icon, label, desc }) => (
+              <div key={label} style={{ backgroundColor: '#080F09', padding: '16px', textAlign: 'center' }}>
+                <div style={{ fontSize: '18px', marginBottom: '6px' }}>{icon}</div>
+                <div style={{ fontSize: '11px', fontWeight: 600, marginBottom: '3px' }}>{label}</div>
+                <div style={{ fontSize: '10px', color: '#2A4A30' }}>{desc}</div>
+              </div>
+            ))}
+          </div>
+
+          {error && (
+            <div style={{ backgroundColor: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: '6px', padding: '12px 16px', marginBottom: '16px', fontSize: '13px', color: '#EF4444' }}>
+              {error}
+            </div>
+          )}
+
+          <button
+            className="gen-btn"
+            onClick={handleGenerate}
+            disabled={!selectedMatchId || generating}
+            style={{ width: '100%', backgroundColor: '#00FF87', color: '#060D07', border: 'none', borderRadius: '6px', padding: '16px', fontSize: '14px', fontWeight: 700, cursor: 'pointer', letterSpacing: '0.3px', transition: 'all 0.15s ease', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
+          >
+            {generating ? (
+              <>
+                <span style={{ display: 'inline-block', width: '14px', height: '14px', border: '2px solid rgba(6,13,7,0.3)', borderTopColor: '#060D07', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
+                Generating…
+              </>
+            ) : (
+              <>⚡ Generate Brief — 1 credit</>
+            )}
+          </button>
+          <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+
+          <div style={{ marginTop: '12px', textAlign: 'center', fontSize: '11px', color: '#1A5C2E' }}>{creditsLeft} of {creditsTotal} credits remaining this month</div>
         </div>
       </main>
     );
   }
 
-  // ── Result ──
+  // ── RESULT ──
   if (screen === 'result' && result) {
-    const tabContent = activeTab === 'social' ? result.social : activeTab === 'newsletter' ? result.newsletter : result.brief;
-    return (
-      <main style={s.page}>
-        <div style={{ maxWidth: '640px', margin: '0 auto' }}>
-          <button onClick={() => setScreen('dashboard')} style={{ background: 'none', border: 'none', color: '#6B7280', cursor: 'pointer', fontSize: '13px', marginBottom: '20px', padding: 0 }}>← Dashboard</button>
-          <h1 style={s.h1}>✅ Brief Ready</h1>
-          {selectedMatch && <p style={{ color: '#6B7280', fontSize: '13px', marginBottom: '24px' }}>{selectedMatch.home_team} vs {selectedMatch.away_team}</p>}
+    const tabs = [
+      { key: 'social' as const, icon: '📱', label: 'Social' },
+      { key: 'newsletter' as const, icon: '📧', label: 'Newsletter' },
+      { key: 'brief' as const, icon: '📋', label: 'Brief' },
+    ];
+    const tabContent = result[activeTab];
 
-          <div style={s.card}>
-            <div style={{ display: 'flex', borderBottom: '1px solid #1A3A1A', marginBottom: '16px' }}>
-              {(['social', 'newsletter', 'brief'] as const).map(tab => (
-                <button key={tab} style={s.tab(activeTab === tab)} onClick={() => setActiveTab(tab)}>
-                  {tab === 'social' ? '📱 Social' : tab === 'newsletter' ? '📧 Newsletter' : '📋 Brief'}
-                </button>
-              ))}
+    return (
+      <main style={{ backgroundColor: '#060D07', minHeight: '100vh', fontFamily: "'Inter', 'Arial', sans-serif", color: 'white' }}>
+        <style>{`
+          @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap');
+          .tab-pill:hover { border-color: #00FF87 !important; color: #00FF87 !important; }
+          .copy-btn:hover { background: #00E87A !important; }
+          .action-btn:hover { border-color: #00FF87 !important; color: #00FF87 !important; }
+        `}</style>
+
+        {/* Top bar */}
+        <div style={{ borderBottom: '1px solid #0F2416', backgroundColor: '#070F08', padding: '0 24px' }}>
+          <div style={{ maxWidth: '900px', margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: '52px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+              <button onClick={() => setScreen('dashboard')} style={{ background: 'none', border: 'none', color: '#2A4A30', cursor: 'pointer', fontSize: '18px', padding: 0, lineHeight: 1 }}>←</button>
+              <div>
+                <span style={{ fontSize: '11px', color: '#00FF87', letterSpacing: '1px', textTransform: 'uppercase', fontWeight: 600 }}>✓ Brief Ready</span>
+                {selectedMatch && <span style={{ fontSize: '11px', color: '#2A4A30', marginLeft: '12px' }}>{selectedMatch.home_team} vs {selectedMatch.away_team}</span>}
+              </div>
             </div>
-            <div style={{ fontSize: '14px', lineHeight: '1.7', whiteSpace: 'pre-wrap', marginBottom: '16px', color: '#E5E7EB' }}>{tabContent}</div>
-            <button style={s.btn} onClick={() => handleCopy(tabContent)}>{copied ? '✅ Copied!' : 'Copy'}</button>
+            <div style={{ fontSize: '10px', color: '#1A5C2E', fontFamily: 'JetBrains Mono, monospace' }}>{creditsTotal - creditsUsed}/{creditsTotal} credits left</div>
+          </div>
+        </div>
+
+        <div style={{ maxWidth: '760px', margin: '0 auto', padding: '32px 24px' }}>
+
+          {/* Tab pills */}
+          <div style={{ display: 'flex', gap: '8px', marginBottom: '24px' }}>
+            {tabs.map(({ key, icon, label }) => (
+              <button
+                key={key}
+                className="tab-pill"
+                onClick={() => setActiveTab(key)}
+                style={{ background: 'none', border: `1px solid ${activeTab === key ? '#00FF87' : '#0F2416'}`, borderRadius: '6px', padding: '8px 16px', color: activeTab === key ? '#00FF87' : '#2A4A30', cursor: 'pointer', fontSize: '12px', fontWeight: activeTab === key ? 700 : 400, transition: 'all 0.15s ease', fontFamily: 'Inter, Arial, sans-serif', display: 'flex', alignItems: 'center', gap: '6px' }}
+              >
+                {icon} {label}
+              </button>
+            ))}
           </div>
 
-          <div style={{ display: 'flex', gap: '12px' }}>
-            <button style={s.btnOutline} onClick={() => { setScreen('generate'); setResult(null); }}>Generate Another</button>
+          {/* Content */}
+          <div style={{ backgroundColor: '#080F09', border: '1px solid #0F2416', borderRadius: '8px', marginBottom: '16px', overflow: 'hidden' }}>
+            <div style={{ borderBottom: '1px solid #0F2416', padding: '12px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <span style={{ fontSize: '10px', color: '#2A4A30', letterSpacing: '2px', textTransform: 'uppercase', fontWeight: 600 }}>
+                {tabs.find(t => t.key === activeTab)?.icon} {tabs.find(t => t.key === activeTab)?.label}
+              </span>
+              <span style={{ fontSize: '10px', color: '#1A5C2E', fontFamily: 'JetBrains Mono, monospace' }}>{tabContent.length} chars</span>
+            </div>
+            <div style={{ padding: '24px', fontSize: '14px', lineHeight: '1.8', whiteSpace: 'pre-wrap', color: '#C8D9CB', fontFamily: activeTab === 'brief' ? 'JetBrains Mono, monospace' : 'Inter, Arial, sans-serif', fontSize: activeTab === 'brief' ? '13px' : '14px' }}>
+              {tabContent}
+            </div>
+          </div>
+
+          {/* Actions */}
+          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+            <button
+              className="copy-btn"
+              onClick={() => handleCopy(tabContent)}
+              style={{ backgroundColor: '#00FF87', color: '#060D07', border: 'none', borderRadius: '6px', padding: '12px 24px', fontSize: '13px', fontWeight: 700, cursor: 'pointer', transition: 'all 0.15s ease', display: 'flex', alignItems: 'center', gap: '6px' }}
+            >
+              {copied ? '✓ Copied' : 'Copy'}
+            </button>
+            <button
+              className="action-btn"
+              onClick={() => { setScreen('generate'); setResult(null); }}
+              style={{ background: 'none', border: '1px solid #0F2416', borderRadius: '6px', padding: '12px 20px', fontSize: '13px', color: '#3D5540', cursor: 'pointer', transition: 'all 0.15s ease', fontFamily: 'Inter, Arial, sans-serif' }}
+            >
+              Generate Another
+            </button>
             {selectedMatch?.slug && (
-              <a href={'/matches/' + selectedMatch.slug} style={{ ...s.btnOutline, textDecoration: 'none', display: 'inline-block' }}>View Match Page →</a>
+              <a
+                href={'/matches/' + selectedMatch.slug}
+                className="action-btn"
+                style={{ border: '1px solid #0F2416', borderRadius: '6px', padding: '12px 20px', fontSize: '13px', color: '#3D5540', cursor: 'pointer', transition: 'all 0.15s ease', textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
+              >
+                Match Page →
+              </a>
             )}
           </div>
         </div>
