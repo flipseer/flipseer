@@ -395,7 +395,7 @@ export default function StudioClient() {
               </span>
               <span style={{ fontSize: '10px', color: '#1A5C2E', fontFamily: 'JetBrains Mono, monospace' }}>{tabContent.length} chars</span>
             </div>
-            <div style={{ padding: '24px', fontSize: '14px', lineHeight: '1.8', whiteSpace: 'pre-wrap', color: '#C8D9CB', fontFamily: activeTab === 'brief' ? 'JetBrains Mono, monospace' : 'Inter, Arial, sans-serif', fontSize: activeTab === 'brief' ? '13px' : '14px' }}>
+            <div style={{ padding: '24px', fontSize: activeTab === 'brief' ? '13px' : '14px', lineHeight: '1.8', whiteSpace: 'pre-wrap', color: '#C8D9CB', fontFamily: activeTab === 'brief' ? 'JetBrains Mono, monospace' : 'Inter, Arial, sans-serif' }}>
               {tabContent}
             </div>
           </div>
