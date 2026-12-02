@@ -94,7 +94,7 @@ Return ONLY valid JSON in this exact format with no other text:
 Be direct. Take a position. Write like a credible analyst, not a robot.`;
 
     const message = await anthropic.messages.create({
-      model: 'claude-sonnet-4-5',
+      model: 'claude-sonnet-4-6',
       max_tokens: 1200,
       messages: [{ role: 'user', content: prompt }],
     });
