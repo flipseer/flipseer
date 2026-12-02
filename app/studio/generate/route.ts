@@ -1,39 +1,31 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
 import Anthropic from '@anthropic-ai/sdk';
-import { cookies } from 'next/headers';
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-
 const CREDITS_PER_MONTH = 10;
 
 export async function POST(req: NextRequest) {
   try {
-    const cookieStore = cookies();
+    const authHeader = req.headers.get('authorization') || '';
+    const token = authHeader.replace('Bearer ', '').trim();
 
-    // Auth check with anon key + cookies
-    const supabaseAuth = createClient(
+    if (!token) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const supabase = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      {
-        auth: {
-          storage: {
-            getItem: (key: string) => cookieStore.get(key)?.value ?? null,
-            setItem: () => {},
-            removeItem: () => {},
-          },
-        },
-      }
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
     );
 
-    const { data: { user } } = await supabaseAuth.auth.getUser();
+    const { data: { user } } = await supabase.auth.getUser(token);
 
     if (!user) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Data queries with service role key
-    const supabase = createClient(
+    const supabaseAdmin = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.SUPABASE_SERVICE_ROLE_KEY!
     );
@@ -43,7 +35,7 @@ export async function POST(req: NextRequest) {
     startOfMonth.setDate(1);
     startOfMonth.setHours(0, 0, 0, 0);
 
-    const { data: briefs } = await supabase
+    const { data: briefs } = await supabaseAdmin
       .from('studio_briefs')
       .select('credits_used')
       .eq('user_id', user.id)
@@ -71,10 +63,10 @@ export async function POST(req: NextRequest) {
         })
       : 'upcoming';
 
-    // Fetch community stats from Supabase for context
+    // Fetch community stats for context
     let communityContext = '';
     if (matchId) {
-      const { data: preds } = await supabase
+      const { data: preds } = await supabaseAdmin
         .from('predictions')
         .select('predicted_outcome')
         .eq('match_id', matchId);
@@ -84,10 +76,7 @@ export async function POST(req: NextRequest) {
         const draw = preds.filter((p: any) => p.predicted_outcome === 'draw').length;
         const away = preds.filter((p: any) => p.predicted_outcome === 'away').length;
         const total = preds.length;
-        const homePct = Math.round((home / total) * 100);
-        const drawPct = Math.round((draw / total) * 100);
-        const awayPct = Math.round((away / total) * 100);
-        communityContext = `Flipseer community predictions (${total} total): ${homePct}% ${homeTeam}, ${drawPct}% Draw, ${awayPct}% ${awayTeam}.`;
+        communityContext = `Flipseer community predictions (${total} total): ${Math.round(home/total*100)}% ${homeTeam}, ${Math.round(draw/total*100)}% Draw, ${Math.round(away/total*100)}% ${awayTeam}.`;
       }
     }
 
@@ -120,11 +109,10 @@ Be direct. Take a position. Write like a credible analyst, not a robot.`;
       return NextResponse.json({ error: 'Failed to parse AI response' }, { status: 500 });
     }
 
-    const matchLabel = `${homeTeam} vs ${awayTeam}`;
-    await supabase.from('studio_briefs').insert({
+    await supabaseAdmin.from('studio_briefs').insert({
       user_id: user.id,
       match_id: matchId || null,
-      match_label: matchLabel,
+      match_label: `${homeTeam} vs ${awayTeam}`,
       competition,
       brief: parsed.brief || '',
       social_hooks: parsed.social || '',
