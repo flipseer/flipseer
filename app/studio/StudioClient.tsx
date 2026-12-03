@@ -40,6 +40,7 @@ export default function StudioClient() {
   const [activeTab, setActiveTab] = useState<'social' | 'newsletter' | 'brief'>('social');
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
+  const [creatorRecord, setCreatorRecord] = useState<{ correct: number; total: number; competition: string } | null>(null);
 
   useEffect(() => {
     const init = async () => {
@@ -65,6 +66,26 @@ export default function StudioClient() {
       const briefs = briefRes.data || [];
       setRecentBriefs(briefs);
       setCreditsUsed(briefs.reduce((sum: number, b: any) => sum + (b.credits_used || 1), 0));
+
+      // Fetch creator's prediction record for reputation proof
+      const { data: preds } = await supabase
+        .from('predictions')
+        .select('result, match_id, matches!inner(competition)')
+        .eq('user_id', session.user.id)
+        .not('result', 'is', null)
+        .limit(100);
+      if (preds && preds.length >= 5) {
+        const correct = preds.filter((p: any) => p.result === 'correct').length;
+        // find most common competition
+        const compCounts: Record<string, number> = {};
+        preds.forEach((p: any) => {
+          const c = (p.matches as any)?.competition?.replace(' 2026/27', '') || 'Overall';
+          compCounts[c] = (compCounts[c] || 0) + 1;
+        });
+        const topComp = Object.entries(compCounts).sort((a, b) => b[1] - a[1])[0]?.[0] || 'Overall';
+        setCreatorRecord({ correct, total: preds.length, competition: topComp });
+      }
+
       setLoading(false);
     };
     init();
@@ -373,6 +394,19 @@ export default function StudioClient() {
 
         <div style={{ maxWidth: '760px', margin: '0 auto', padding: '32px 24px' }}>
 
+          {/* Creator record strip */}
+          {creatorRecord && (
+            <div style={{ backgroundColor: '#080F09', border: '1px solid #0F2416', borderRadius: '6px', padding: '10px 16px', marginBottom: '20px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <span style={{ fontSize: '10px', color: '#2A4A30', letterSpacing: '1px', textTransform: 'uppercase' }}>Your Record</span>
+              <span style={{ fontSize: '13px', fontWeight: 700, fontFamily: 'JetBrains Mono, monospace', color: '#00FF87' }}>
+                {creatorRecord.correct}/{creatorRecord.total}
+              </span>
+              <span style={{ fontSize: '11px', color: '#3D5540' }}>
+                {Math.round(creatorRecord.correct / creatorRecord.total * 100)}% · {creatorRecord.competition}
+              </span>
+            </div>
+          )}
+
           {/* Tab pills */}
           <div style={{ display: 'flex', gap: '8px', marginBottom: '24px' }}>
             {tabs.map(({ key, icon, label }) => (
@@ -409,21 +443,23 @@ export default function StudioClient() {
             >
               {copied ? '✓ Copied' : 'Copy'}
             </button>
-            <button
-              className="action-btn"
-              onClick={() => { setScreen('generate'); setResult(null); }}
-              style={{ background: 'none', border: '1px solid #0F2416', borderRadius: '6px', padding: '12px 20px', fontSize: '13px', color: '#3D5540', cursor: 'pointer', transition: 'all 0.15s ease', fontFamily: 'Inter, Arial, sans-serif' }}
-            >
-              Generate Another
-            </button>
             {selectedMatch?.slug && (
               <a
                 href={'/matches/' + selectedMatch.slug}
                 className="action-btn"
-                style={{ border: '1px solid #0F2416', borderRadius: '6px', padding: '12px 20px', fontSize: '13px', color: '#3D5540', cursor: 'pointer', transition: 'all 0.15s ease', textDecoration: 'none', display: 'inline-flex', alignItems: 'center' }}
+                style={{ border: '1px solid #00FF87', borderRadius: '6px', padding: '12px 20px', fontSize: '13px', color: '#00FF87', cursor: 'pointer', transition: 'all 0.15s ease', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', fontWeight: 600 }}
               >
                 Match Page →
               </a>
+            )}
+            {creditsLeft > 0 && (
+              <button
+                className="action-btn"
+                onClick={() => { setScreen('generate'); setResult(null); }}
+                style={{ background: 'none', border: '1px solid #0F2416', borderRadius: '6px', padding: '12px 20px', fontSize: '13px', color: '#3D5540', cursor: 'pointer', transition: 'all 0.15s ease', fontFamily: 'Inter, Arial, sans-serif' }}
+              >
+                Generate Another — 1 credit
+              </button>
             )}
           </div>
         </div>
