@@ -71,27 +71,33 @@ export async function POST(req: NextRequest) {
         .select('predicted_outcome')
         .eq('match_id', matchId);
 
-      if (preds && preds.length > 0) {
+      // Only surface community data when there are enough predictions to be meaningful
+      if (preds && preds.length >= 10) {
         const home = preds.filter((p: any) => p.predicted_outcome === 'home').length;
         const draw = preds.filter((p: any) => p.predicted_outcome === 'draw').length;
         const away = preds.filter((p: any) => p.predicted_outcome === 'away').length;
         const total = preds.length;
-        communityContext = `Flipseer community predictions (${total} total): ${Math.round(home/total*100)}% ${homeTeam}, ${Math.round(draw/total*100)}% Draw, ${Math.round(away/total*100)}% ${awayTeam}.`;
+        const homePct = Math.round(home / total * 100);
+        const drawPct = Math.round(draw / total * 100);
+        const awayPct = Math.round(away / total * 100);
+        communityContext = `Flipseer community split (${total} predictions locked): ${homePct}% ${homeTeam} · ${drawPct}% Draw · ${awayPct}% ${awayTeam}.`;
       }
     }
 
     const prompt = `You are a sharp, opinionated football content creator with deep knowledge of ${competition}. Write three pieces of content for the match: ${homeTeam} vs ${awayTeam} (${competition}, ${kickoffStr}).
 
-${communityContext ? `Context: ${communityContext}` : ''}
+${communityContext ? `Real data: ${communityContext} Use the actual numbers if you reference the community — do not invent or round up percentages.` : 'No community prediction data available — do not mention community splits or percentages.'}
+
+IMPORTANT: Only state facts you can reasonably know (team form, competition context, head-to-head history). Do not fabricate specific stats, scores, or records. If referencing the Flipseer community, use only the data provided above.
 
 Return ONLY valid JSON in this exact format with no other text:
 {
-  "social": "A punchy Twitter/X thread starter (200-280 chars) with a bold prediction, one key stat, and 2-3 hashtags. First person voice. End with a call to action to lock predictions on Flipseer.",
-  "newsletter": "A sharp 150-word newsletter blurb. Headline line, 2 key stats or angles, your prediction with brief reasoning. Professional but opinionated tone. Mention Flipseer at the end.",
-  "brief": "A structured research brief. Include: Head-to-head context (2-3 lines), form guide for each team (2-3 lines), one key factor or angle, your verdict. Use bold labels. Around 180 words."
+  "social": "A punchy Twitter/X thread starter (200-280 chars). Bold prediction with brief reasoning. 2-3 relevant hashtags. End with a call to action to lock predictions on Flipseer. If community data is available, cite the actual split with the real numbers.",
+  "newsletter": "A sharp 150-word newsletter blurb. Headline line, 2 key angles or form observations, your prediction with reasoning. Professional but opinionated. Mention Flipseer at the end.",
+  "brief": "A structured research brief with these sections — **Competition context** (1-2 lines), **Recent form** (2-3 lines per team), **Key factor** (1 angle that decides this match), **Verdict** (your call). Around 180 words total."
 }
 
-Be direct. Take a position. Write like a credible analyst, not a robot.`;
+Be direct and take a position. Write like a credible analyst, not a robot. Keep claims grounded.`;
 
     const message = await anthropic.messages.create({
       model: 'claude-sonnet-4-6',
