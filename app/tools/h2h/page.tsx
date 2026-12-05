@@ -13,22 +13,37 @@ async function getTeams() {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
   )
 
-  // Pull distinct teams from matches, with their logos
-  const { data } = await supabase
-    .from('matches')
-    .select('home_team, home_team_logo, competition')
-    .not('home_team', 'is', null)
-    .order('home_team')
+  // Pull both home and away teams so no team is missing from the dropdown
+  const [homeRes, awayRes] = await Promise.all([
+    supabase
+      .from('matches')
+      .select('home_team, home_team_logo, competition')
+      .not('home_team', 'is', null)
+      .order('home_team'),
+    supabase
+      .from('matches')
+      .select('away_team, away_team_logo, competition')
+      .not('away_team', 'is', null)
+      .order('away_team'),
+  ])
 
-  if (!data) return []
-
-  // Deduplicate by team name, keep logo + competition
   const seen = new Map<string, { name: string; logo: string; competition: string }>()
-  for (const row of data) {
+
+  for (const row of homeRes.data || []) {
     if (!seen.has(row.home_team)) {
       seen.set(row.home_team, {
         name: row.home_team,
         logo: row.home_team_logo || '',
+        competition: row.competition || '',
+      })
+    }
+  }
+
+  for (const row of awayRes.data || []) {
+    if (!seen.has(row.away_team)) {
+      seen.set(row.away_team, {
+        name: row.away_team,
+        logo: row.away_team_logo || '',
         competition: row.competition || '',
       })
     }
