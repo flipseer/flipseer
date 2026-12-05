@@ -22,7 +22,7 @@ type Brief = {
   credits_used: number;
 };
 
-type Screen = 'dashboard' | 'generate' | 'result';
+type Screen = 'dashboard' | 'generate' | 'result' | 'view';
 
 export default function StudioClient() {
   const [user, setUser] = useState<any>(null);
@@ -41,6 +41,12 @@ export default function StudioClient() {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
   const [creatorRecord, setCreatorRecord] = useState<{ correct: number; total: number; competition: string } | null>(null);
+
+  // View brief state
+  const [viewBrief, setViewBrief] = useState<{ id: string; match_label: string; competition: string; social: string; newsletter: string; brief: string } | null>(null);
+  const [viewLoading, setViewLoading] = useState(false);
+  const [viewTab, setViewTab] = useState<'social' | 'newsletter' | 'brief'>('social');
+  const [viewCopied, setViewCopied] = useState(false);
 
   useEffect(() => {
     const init = async () => {
@@ -76,7 +82,6 @@ export default function StudioClient() {
         .limit(100);
       if (preds && preds.length >= 5) {
         const correct = preds.filter((p: any) => p.result === 'correct').length;
-        // find most common competition
         const compCounts: Record<string, number> = {};
         preds.forEach((p: any) => {
           const c = (p.matches as any)?.competition?.replace(' 2026/27', '') || 'Overall';
@@ -102,6 +107,33 @@ export default function StudioClient() {
     });
     return g;
   }, [matches]);
+
+  const handleOpenBrief = async (brief: Brief) => {
+    setViewLoading(true);
+    setViewTab('social');
+    setViewBrief(null);
+    setScreen('view');
+
+    const { data, error } = await supabase
+      .from('studio_briefs')
+      .select('id, match_label, competition, social, newsletter, brief')
+      .eq('id', brief.id)
+      .single();
+
+    if (error || !data) {
+      setViewBrief({ id: brief.id, match_label: brief.match_label, competition: brief.competition, social: '', newsletter: '', brief: 'Unable to load brief content.' });
+    } else {
+      setViewBrief({
+        id: data.id,
+        match_label: data.match_label,
+        competition: data.competition?.replace(' 2026/27', '') || data.competition,
+        social: data.social || '',
+        newsletter: data.newsletter || '',
+        brief: data.brief || '',
+      });
+    }
+    setViewLoading(false);
+  };
 
   const handleGenerate = async () => {
     if (!selectedMatch) return;
@@ -135,6 +167,12 @@ export default function StudioClient() {
     try { await navigator.clipboard.writeText(text); } catch { /* ignore */ }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleViewCopy = async (text: string) => {
+    try { await navigator.clipboard.writeText(text); } catch { /* ignore */ }
+    setViewCopied(true);
+    setTimeout(() => setViewCopied(false), 2000);
   };
 
   const creditsLeft = creditsTotal - creditsUsed;
@@ -235,7 +273,12 @@ export default function StudioClient() {
               <div style={{ fontSize: '10px', color: '#2A4A30', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '12px', fontWeight: 600 }}>Recent Briefs</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '1px', backgroundColor: '#0F2416', border: '1px solid #0F2416', borderRadius: '8px', overflow: 'hidden' }}>
                 {recentBriefs.map((b, i) => (
-                  <div key={b.id} className="studio-row" style={{ backgroundColor: '#080F09', padding: '14px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', border: '1px solid transparent', transition: 'all 0.15s ease', cursor: 'default' }}>
+                  <div
+                    key={b.id}
+                    className="studio-row"
+                    onClick={() => handleOpenBrief(b)}
+                    style={{ backgroundColor: '#080F09', padding: '14px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', border: '1px solid transparent', transition: 'all 0.15s ease', cursor: 'pointer' }}
+                  >
                     <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
                       <span style={{ fontSize: '10px', color: '#1A5C2E', fontFamily: 'JetBrains Mono, monospace', minWidth: '20px' }}>{String(i + 1).padStart(2, '0')}</span>
                       <div>
@@ -243,7 +286,10 @@ export default function StudioClient() {
                         <div style={{ fontSize: '11px', color: '#2A4A30', marginTop: '2px' }}>{b.competition?.replace(' 2026/27', '')} · {new Date(b.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>
                       </div>
                     </div>
-                    <div style={{ fontSize: '10px', color: '#1A5C2E', fontFamily: 'JetBrains Mono, monospace', border: '1px solid #0F2416', padding: '3px 8px', borderRadius: '4px' }}>−1 credit</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <span style={{ fontSize: '10px', color: '#2A4A30', letterSpacing: '0.5px' }}>Open →</span>
+                      <div style={{ fontSize: '10px', color: '#1A5C2E', fontFamily: 'JetBrains Mono, monospace', border: '1px solid #0F2416', padding: '3px 8px', borderRadius: '4px' }}>−1 credit</div>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -360,7 +406,108 @@ export default function StudioClient() {
     );
   }
 
-  // ── RESULT ──
+  // ── VIEW BRIEF (open from dashboard) ──
+  if (screen === 'view') {
+    const tabs = [
+      { key: 'social' as const, icon: '📱', label: 'Social' },
+      { key: 'newsletter' as const, icon: '📧', label: 'Newsletter' },
+      { key: 'brief' as const, icon: '📋', label: 'Brief' },
+    ];
+    const viewTabContent = viewBrief ? viewBrief[viewTab] : '';
+
+    return (
+      <main style={{ backgroundColor: '#060D07', minHeight: '100vh', fontFamily: "'Inter', 'Arial', sans-serif", color: 'white' }}>
+        <style>{`
+          @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap');
+          .tab-pill:hover { border-color: #00FF87 !important; color: #00FF87 !important; }
+          .copy-btn:hover { background: #00E87A !important; }
+          .action-btn:hover { border-color: #00FF87 !important; color: #00FF87 !important; }
+        `}</style>
+
+        {/* Top bar */}
+        <div style={{ borderBottom: '1px solid #0F2416', backgroundColor: '#070F08', padding: '0 24px' }}>
+          <div style={{ maxWidth: '900px', margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: '52px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+              <button onClick={() => setScreen('dashboard')} style={{ background: 'none', border: 'none', color: '#2A4A30', cursor: 'pointer', fontSize: '18px', padding: 0, lineHeight: 1 }}>←</button>
+              <div>
+                <span style={{ fontSize: '11px', color: '#00FF87', letterSpacing: '1px', textTransform: 'uppercase', fontWeight: 600 }}>📋 Brief</span>
+                {viewBrief && <span style={{ fontSize: '11px', color: '#2A4A30', marginLeft: '12px' }}>{viewBrief.match_label}</span>}
+              </div>
+            </div>
+            <div style={{ fontSize: '10px', color: '#1A5C2E', fontFamily: 'JetBrains Mono, monospace' }}>{creditsLeft}/{creditsTotal} credits left</div>
+          </div>
+        </div>
+
+        <div style={{ maxWidth: '760px', margin: '0 auto', padding: '32px 24px' }}>
+
+          {viewLoading ? (
+            <div style={{ textAlign: 'center', paddingTop: '80px' }}>
+              <div style={{ display: 'inline-block', width: '20px', height: '20px', border: '2px solid #0F2416', borderTopColor: '#00FF87', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
+              <div style={{ marginTop: '12px', fontSize: '12px', color: '#2A4A30', letterSpacing: '2px' }}>LOADING BRIEF…</div>
+              <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
+            </div>
+          ) : viewBrief ? (
+            <>
+              {/* Match label */}
+              <div style={{ backgroundColor: '#080F09', border: '1px solid #0F2416', borderRadius: '6px', padding: '12px 16px', marginBottom: '20px' }}>
+                <div style={{ fontSize: '10px', color: '#2A4A30', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '4px' }}>{viewBrief.competition}</div>
+                <div style={{ fontSize: '15px', fontWeight: 700 }}>{viewBrief.match_label}</div>
+              </div>
+
+              {/* Tab pills */}
+              <div style={{ display: 'flex', gap: '8px', marginBottom: '24px' }}>
+                {tabs.map(({ key, icon, label }) => (
+                  <button
+                    key={key}
+                    className="tab-pill"
+                    onClick={() => setViewTab(key)}
+                    style={{ background: 'none', border: `1px solid ${viewTab === key ? '#00FF87' : '#0F2416'}`, borderRadius: '6px', padding: '8px 16px', color: viewTab === key ? '#00FF87' : '#2A4A30', cursor: 'pointer', fontSize: '12px', fontWeight: viewTab === key ? 700 : 400, transition: 'all 0.15s ease', fontFamily: 'Inter, Arial, sans-serif', display: 'flex', alignItems: 'center', gap: '6px' }}
+                  >
+                    {icon} {label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Content */}
+              <div style={{ backgroundColor: '#080F09', border: '1px solid #0F2416', borderRadius: '8px', marginBottom: '16px', overflow: 'hidden' }}>
+                <div style={{ borderBottom: '1px solid #0F2416', padding: '12px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span style={{ fontSize: '10px', color: '#2A4A30', letterSpacing: '2px', textTransform: 'uppercase', fontWeight: 600 }}>
+                    {tabs.find(t => t.key === viewTab)?.icon} {tabs.find(t => t.key === viewTab)?.label}
+                  </span>
+                  <span style={{ fontSize: '10px', color: '#1A5C2E', fontFamily: 'JetBrains Mono, monospace' }}>{viewTabContent.length} chars</span>
+                </div>
+                <div style={{ padding: '24px', fontSize: viewTab === 'brief' ? '13px' : '14px', lineHeight: '1.8', whiteSpace: 'pre-wrap', color: '#C8D9CB', fontFamily: viewTab === 'brief' ? 'JetBrains Mono, monospace' : 'Inter, Arial, sans-serif' }}>
+                  {viewTabContent || <span style={{ color: '#1A5C2E', fontStyle: 'italic' }}>No content</span>}
+                </div>
+              </div>
+
+              {/* Actions */}
+              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                <button
+                  className="copy-btn"
+                  onClick={() => handleViewCopy(viewTabContent)}
+                  style={{ backgroundColor: '#00FF87', color: '#060D07', border: 'none', borderRadius: '6px', padding: '12px 24px', fontSize: '13px', fontWeight: 700, cursor: 'pointer', transition: 'all 0.15s ease', display: 'flex', alignItems: 'center', gap: '6px' }}
+                >
+                  {viewCopied ? '✓ Copied' : 'Copy'}
+                </button>
+                {creditsLeft > 0 && (
+                  <button
+                    className="action-btn"
+                    onClick={() => setScreen('generate')}
+                    style={{ background: 'none', border: '1px solid #0F2416', borderRadius: '6px', padding: '12px 20px', fontSize: '13px', color: '#3D5540', cursor: 'pointer', transition: 'all 0.15s ease', fontFamily: 'Inter, Arial, sans-serif' }}
+                  >
+                    Generate Another — 1 credit
+                  </button>
+                )}
+              </div>
+            </>
+          ) : null}
+        </div>
+      </main>
+    );
+  }
+
+  // ── RESULT (after fresh generation) ──
   if (screen === 'result' && result) {
     const tabs = [
       { key: 'social' as const, icon: '📱', label: 'Social' },
