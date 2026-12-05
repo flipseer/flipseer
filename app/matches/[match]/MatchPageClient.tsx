@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { createClient } from '@/lib/supabase-browser';
 
 const supabase = createClient();
@@ -17,6 +17,8 @@ type Props = {
   match: any;
   predictions: any[];
   communityStats: { home: number; draw: number; away: number; total: number };
+  h2hMatches?: any[];
+  relatedMatches?: { slug: string; home_team: string; away_team: string; kickoff: string | null }[];
 };
 
 type H2HResult = {
@@ -301,7 +303,7 @@ function SoftAuthPredict({ match, home, away, slug }: { match: any; home: string
 
 // ── Main component ───────────────────────────────────────────────────────────
 
-export default function MatchPageClient({ home, away, slug, match, predictions, communityStats }: Props) {
+export default function MatchPageClient({ home, away, slug, match, predictions, communityStats, h2hMatches = [], relatedMatches = [] }: Props) {
   const [copied, setCopied] = useState(false);
   const [liveScore, setLiveScore] = useState<{ home: number; away: number } | null>(
     match?.status === 'live' || match?.status === 'locked' || match?.status === 'completed'
@@ -311,37 +313,16 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
   const [liveStatus, setLiveStatus] = useState<string>(match?.status || 'upcoming');
   const [lastUpdated, setLastUpdated] = useState<string>('');
   const [events, setEvents] = useState<any[]>([]);
-  const [h2h, setH2h] = useState<H2HResult[]>([]);
 
-  // Fetch Last 5 H2H from Supabase completed matches
-  useEffect(() => {
-    const fetchH2h = async () => {
-      try {
-        const { data } = await supabase
-          .from('matches')
-          .select('home_team, away_team, home_score, away_score, kickoff, competition, status')
-          .eq('status', 'completed')
-          .or(
-            `and(home_team.ilike.${home},away_team.ilike.${away}),` +
-            `and(home_team.ilike.${away},away_team.ilike.${home})`
-          )
-          .order('kickoff', { ascending: false })
-          .limit(5);
-
-        if (data && data.length > 0) {
-          setH2h(data.map((m: any) => ({
-            date: m.kickoff,
-            home_team: m.home_team,
-            away_team: m.away_team,
-            home_score: m.home_score ?? 0,
-            away_score: m.away_score ?? 0,
-            competition: m.competition?.replace(/ 202\d\/\d\d$/, '') || '',
-          })));
-        }
-      } catch (_) {}
-    };
-    fetchH2h();
-  }, [home, away]);
+  // Use server-fetched H2H data, mapped to display format
+  const h2h: H2HResult[] = h2hMatches.map((m: any) => ({
+    date: m.kickoff,
+    home_team: m.home_team,
+    away_team: m.away_team,
+    home_score: m.home_score ?? 0,
+    away_score: m.away_score ?? 0,
+    competition: m.competition?.replace(/ 202\d\/\d\d$/, '') || '',
+  }));
 
   useEffect(() => {
     const kickoffPassed = match?.kickoff
@@ -727,6 +708,30 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
             Flipseer is a free football prediction platform. No betting. No gambling. Predict exact scores, set your confidence, and build your permanent football reputation across EPL, Champions League, Liga 1, Ghana Premier League and more.
           </p>
         </div>
+
+        {/* RELATED MATCHES — Liga 1 internal linking */}
+        {relatedMatches.length > 0 && (
+          <div style={{ backgroundColor: '#0D2B14', border: '1px solid #1A3A1A', borderRadius: '14px', padding: '20px', marginBottom: '24px' }}>
+            <h2 style={{ fontFamily: 'Georgia, serif', fontSize: '16px', margin: '0 0 14px 0' }}>🗓️ More Upcoming Matches</h2>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {relatedMatches.map((m, i) => (
+                <a key={i} href={`/matches/${m.slug}`} style={{
+                  display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                  padding: '10px 12px', backgroundColor: '#061008', borderRadius: '8px',
+                  textDecoration: 'none',
+                }}>
+                  <span style={{ fontSize: '13px', color: '#9CA3AF' }}>{m.home_team} vs {m.away_team}</span>
+                  {m.kickoff && (
+                    <span style={{ fontSize: '11px', color: '#4B5563' }}>
+                      {new Date(m.kickoff.endsWith('Z') ? m.kickoff : m.kickoff.replace(' ', 'T') + 'Z')
+                        .toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                    </span>
+                  )}
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* BOTTOM CTA — only for non-upcoming (completed/live) */}
         {!isUpcoming && (
