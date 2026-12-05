@@ -37,33 +37,46 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${baseUrl}/terms`,                         lastModified: now, changeFrequency: 'monthly', priority: 0.3 },
   ]
 
-  // Match SEO pages — World Cup only (completed matches)
+  // Match SEO pages — only completed World Cup matches with actual deployed pages
   let matchSeoPages: MetadataRoute.Sitemap = []
   try {
     const { data: matches } = await supabase
       .from('matches')
       .select('home_team, away_team, kickoff, status')
       .eq('competition', 'World Cup 2026')
+      .eq('status', 'completed')           // ← only completed matches
       .not('home_team', 'is', null)
       .not('away_team', 'is', null)
       .order('kickoff', { ascending: true })
 
-    matchSeoPages = (matches ?? []).map((m) => {
-      const cleanTeam = (name: string) => name
-        .toLowerCase()
-        .replace(/&/g, 'and')
-        .replace(/[^a-z0-9\s-]/g, '')
-        .replace(/\s+/g, '-')
-        .replace(/-+/g, '-')
-        .replace(/^-|-$/g, '')
-      const slug = `${cleanTeam(m.home_team)}-vs-${cleanTeam(m.away_team)}`
-      return {
-        url: `${baseUrl}/matches/${slug}`,
-        lastModified: new Date(m.kickoff),
-        changeFrequency: m.status === 'completed' ? 'monthly' as const : 'daily' as const,
-        priority: m.status === 'upcoming' ? 0.9 : 0.7,
-      }
-    })
+    const cleanTeam = (name: string) => name
+      .toLowerCase()
+      .replace(/&/g, 'and')
+      .replace(/[^a-z0-9\s-]/g, '')
+      .replace(/\s+/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '')
+
+    // Known-bad slugs that redirect or 404 — keep these out of sitemap
+    const EXCLUDED_SLUGS = new Set([
+      'norway-vs-england',
+      'spain-vs-belgium',
+      'argentina-vs-switzerland',
+      'france-vs-morocco',
+    ])
+
+    matchSeoPages = (matches ?? [])
+      .map((m) => {
+        const slug = `${cleanTeam(m.home_team)}-vs-${cleanTeam(m.away_team)}`
+        return { slug, url: `${baseUrl}/matches/${slug}`, kickoff: m.kickoff }
+      })
+      .filter(({ slug }) => !EXCLUDED_SLUGS.has(slug))  // ← exclude known-bad slugs
+      .map(({ url, kickoff }) => ({
+        url,
+        lastModified: new Date(kickoff),
+        changeFrequency: 'monthly' as const,
+        priority: 0.7,
+      }))
   } catch (e) {
     console.error('Sitemap match fetch error:', e)
   }
