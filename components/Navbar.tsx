@@ -92,7 +92,7 @@ export default function Navbar() {
               <div className="leagues-dropdown">
                 {[
                   { href: '/results',     label: '📊 Results',      desc: 'Match scores & top predictors' },
-                  { href: '/leaderboard', label: '🏅 Rankings',     desc: 'Global leaderboard' },
+{ href: '/leaderboard', label: '🏅 Leaderboard',     desc: 'Global leaderboard' },
                   { href: '/nations',     label: '🌍 Nation Battle', desc: 'Country vs country' },
                   { href: '/tools/h2h',   label: '⚔️ H2H Generator', desc: 'Win rates · shareable card' },
                 ].map(({ href, label, desc }) => (
@@ -165,7 +165,7 @@ export default function Navbar() {
           </a>
 
           <a href="/results" style={mobileLink(isActive('/results'))}>📊 Results</a>
-          <a href="/leaderboard" style={mobileLink(isActive('/leaderboard'))}>🏅 Rankings</a>
+<a href="/leaderboard" style={mobileLink(isActive('/leaderboard'))}>🏅 Leaderboard</a>
           <a href="/nations" style={{ ...mobileLink(isActive('/nations')), color: '#F59E0B', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span>🌍 Nation Battle</span>
             <span style={{ fontSize: '10px', backgroundColor: '#F59E0B', color: 'black', padding: '2px 8px', borderRadius: '999px', fontWeight: 'bold' }}>LIVE</span>
