@@ -48,7 +48,7 @@ export async function GET(request: NextRequest) {
       .from('predictions')
       .select('user_id, points_earned')
       .gte('created_at', weekAgo)
-    const activeIds = [...new Set((recentPreds || []).map((p: any) => p.user_id))]
+    const activeIds = Array.from(new Set((recentPreds || []).map((p: any) => p.user_id)))
 
     // Global top 10 leaderboard
     const { data: topLeaders } = await supabase
