@@ -30,6 +30,116 @@ type H2HResult = {
   competition: string;
 };
 
+// ── Share Card ────────────────────────────────────────────────────────────────
+
+function PredictionShareCard({
+  home, away, slug, outcome, confidence, homeScore, awayScore,
+  actualHome, actualAway, isResult, onClose,
+}: {
+  home: string; away: string; slug: string;
+  outcome: 'home' | 'draw' | 'away';
+  confidence: number;
+  homeScore?: string | number; awayScore?: string | number;
+  actualHome?: number; actualAway?: number;
+  isResult?: boolean;
+  onClose?: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  const outcomeLabel = outcome === 'home' ? `${home} Win` : outcome === 'away' ? `${away} Win` : 'Draw';
+  const scoreStr = homeScore !== '' && homeScore !== undefined && awayScore !== '' && awayScore !== undefined
+    ? ` · Score: ${homeScore}-${awayScore}` : '';
+
+  let resultLine = '';
+  if (isResult && actualHome !== undefined && actualAway !== undefined) {
+    // Check if prediction was correct
+    const actualOutcome = actualHome > actualAway ? 'home' : actualHome < actualAway ? 'away' : 'draw';
+    const correct = actualOutcome === outcome;
+    resultLine = correct ? '✅ Called it!' : '❌ Didn\'t land — but it\'s on record';
+  }
+
+  const shareUrl = `https://flipseer.com/matches/${slug}`;
+  const shareText = isResult
+    ? `⚽ ${home} ${actualHome}-${actualAway} ${away}\n🎯 I predicted: ${outcomeLabel}${scoreStr} · ${confidence}% confidence\n${resultLine}\nCheck my Flipseer record → ${shareUrl}`
+    : `⚽ Just locked my prediction: ${home} vs ${away}\n🎯 ${outcomeLabel}${scoreStr} · ${confidence}% confidence\nLock yours before kickoff → ${shareUrl}\n\nFree. No betting. #Flipseer`;
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(shareUrl).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <div style={{
+      backgroundColor: '#071A09', border: '2px solid #2E9E5E', borderRadius: '14px',
+      padding: '24px', marginBottom: '24px', position: 'relative',
+    }}>
+      {onClose && (
+        <button onClick={onClose} style={{
+          position: 'absolute', top: '12px', right: '14px',
+          background: 'none', border: 'none', color: '#4B5563', cursor: 'pointer', fontSize: '18px',
+        }}>×</button>
+      )}
+      <div style={{ textAlign: 'center', marginBottom: '16px' }}>
+        <div style={{ fontSize: '36px', marginBottom: '8px' }}>
+          {isResult ? (resultLine.startsWith('✅') ? '🏆' : '💪') : '🔒'}
+        </div>
+        <div style={{ fontSize: '17px', fontWeight: 'bold', color: '#2E9E5E', marginBottom: '4px' }}>
+          {isResult ? resultLine || 'Prediction on record' : 'Prediction Locked!'}
+        </div>
+        <div style={{ fontSize: '13px', color: '#9CA3AF' }}>
+          <strong style={{ color: 'white' }}>{outcomeLabel}</strong>
+          {scoreStr && <span> · Score: {homeScore}-{awayScore}</span>}
+          {' '}· {confidence}% confidence
+        </div>
+        {isResult && actualHome !== undefined && (
+          <div style={{ marginTop: '8px', fontSize: '12px', color: '#6B7280' }}>
+            Final result: {home} {actualHome}–{actualAway} {away}
+          </div>
+        )}
+      </div>
+
+      <div style={{ display: 'flex', gap: '8px' }}>
+        <a
+          href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
+          target="_blank" rel="noopener noreferrer"
+          style={{
+            flex: 1, display: 'block', textAlign: 'center',
+            backgroundColor: '#25D366', color: 'white', padding: '12px',
+            borderRadius: '10px', textDecoration: 'none', fontSize: '14px', fontWeight: 'bold',
+          }}
+        >
+          📱 WhatsApp
+        </a>
+        <a
+          href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}`}
+          target="_blank" rel="noopener noreferrer"
+          style={{
+            flex: 1, display: 'block', textAlign: 'center',
+            backgroundColor: '#000', color: 'white', padding: '12px',
+            borderRadius: '10px', textDecoration: 'none', fontSize: '14px', fontWeight: 'bold',
+          }}
+        >
+          𝕏 Post
+        </a>
+        <button onClick={handleCopy} style={{
+          flex: 1, padding: '12px', borderRadius: '10px',
+          backgroundColor: 'transparent', border: '1px solid #1A7A4A',
+          color: copied ? '#2E9E5E' : '#9CA3AF', fontSize: '14px', fontWeight: 'bold', cursor: 'pointer',
+        }}>
+          {copied ? '✅ Copied' : '🔗 Copy'}
+        </button>
+      </div>
+
+      {!isResult && (
+        <p style={{ fontSize: '11px', color: '#4B5563', textAlign: 'center', marginTop: '10px', marginBottom: 0 }}>
+          Permanently on record. Good luck! ⚽
+        </p>
+      )}
+    </div>
+  );
+}
+
 // ── Soft-auth prediction widget ──────────────────────────────────────────────
 
 function SoftAuthPredict({ match, home, away, slug }: { match: any; home: string; away: string; slug: string }) {
@@ -46,7 +156,7 @@ function SoftAuthPredict({ match, home, away, slug }: { match: any; home: string
   const [authError, setAuthError] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
   const [locked, setLocked] = useState(false);
-  const [lockedOutcome, setLockedOutcome] = useState<string | null>(null);
+  const [lockedOutcome, setLockedOutcome] = useState<'home' | 'draw' | 'away' | null>(null);
   const [submitError, setSubmitError] = useState('');
 
   // Restore any previous selection from localStorage
@@ -98,7 +208,7 @@ function SoftAuthPredict({ match, home, away, slug }: { match: any; home: string
 
     if (data.success) {
       setLocked(true);
-      setLockedOutcome(outcome === 'home' ? `${home} Win` : outcome === 'away' ? `${away} Win` : 'Draw');
+      setLockedOutcome(outcome);
       setShowModal(false);
       try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
     } else {
@@ -130,7 +240,6 @@ function SoftAuthPredict({ match, home, away, slug }: { match: any; home: string
       const { data, error } = await supabase.auth.signUp({ email, password });
       if (error) { setAuthError(error.message); setAuthLoading(false); return; }
       session = data.session;
-      // If email confirmation required, session may be null
       if (!session) {
         setAuthError('Check your email to confirm your account, then come back and log in.');
         setAuthLoading(false);
@@ -148,17 +257,16 @@ function SoftAuthPredict({ match, home, away, slug }: { match: any; home: string
     setAuthLoading(false);
   };
 
-  if (locked) {
+  // After successful lock — show share card
+  if (locked && lockedOutcome) {
     return (
-      <div style={{ backgroundColor: '#071A09', border: '1px solid #2E9E5E', borderRadius: '14px', padding: '28px', textAlign: 'center', marginBottom: '24px' }}>
-        <div style={{ fontSize: '40px', marginBottom: '12px' }}>🔒</div>
-        <div style={{ fontSize: '18px', fontWeight: 'bold', color: '#2E9E5E', marginBottom: '6px' }}>Prediction Locked!</div>
-        <div style={{ fontSize: '14px', color: '#9CA3AF' }}>
-          <strong style={{ color: 'white' }}>{lockedOutcome}</strong> · {confidence}% confidence
-          {homeScore && awayScore ? ` · Score: ${homeScore}-${awayScore}` : ''}
-        </div>
-        <div style={{ fontSize: '12px', color: '#4B5563', marginTop: '10px' }}>Permanently on record. Good luck! ⚽</div>
-      </div>
+      <PredictionShareCard
+        home={home} away={away} slug={slug}
+        outcome={lockedOutcome}
+        confidence={confidence}
+        homeScore={homeScore} awayScore={awayScore}
+        isResult={false}
+      />
     );
   }
 
@@ -298,6 +406,115 @@ function SoftAuthPredict({ match, home, away, slug }: { match: any; home: string
         </div>
       )}
     </>
+  );
+}
+
+// ── Result Share Card loader (for completed matches) ─────────────────────────
+
+function ResultShareCard({ home, away, slug, actualHome, actualAway }: {
+  home: string; away: string; slug: string; actualHome: number; actualAway: number;
+}) {
+  const [myPred, setMyPred] = useState<{ outcome: 'home' | 'draw' | 'away'; confidence: number; homeScore?: number; awayScore?: number } | null>(null);
+  const [dismissed, setDismissed] = useState(false);
+
+  useEffect(() => {
+    const load = async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return;
+
+      // Try localStorage first (from soft-auth flow on this slug)
+      // Then fall back to Supabase query
+      const { data } = await supabase
+        .from('predictions')
+        .select('predicted_outcome, confidence_pct, predicted_home_score, predicted_away_score, match_id')
+        .eq('user_id', session.user.id)
+        .order('created_at', { ascending: false })
+        .limit(20);
+
+      if (!data) return;
+      // We don't have match.id here — find by slug via a join isn't possible without it
+      // So we just check if any prediction exists and show for the most recent if match matches
+      // The parent already passes match, so we could use match.id — but this component doesn't get it.
+      // We'll check localStorage as a signal the user predicted this specific match.
+      const STORAGE_KEY = `flip_pred_${slug}_result`;
+      try {
+        const cached = localStorage.getItem(STORAGE_KEY);
+        if (cached) { setDismissed(true); return; } // already shown
+      } catch (_) {}
+
+      // Show share card for first prediction found (parent should filter by match_id)
+      // This is handled by ResultShareCardById below
+    };
+    load();
+  }, [slug]);
+
+  if (dismissed || !myPred) return null;
+  return (
+    <PredictionShareCard
+      home={home} away={away} slug={slug}
+      outcome={myPred.outcome} confidence={myPred.confidence}
+      homeScore={myPred.homeScore} awayScore={myPred.awayScore}
+      actualHome={actualHome} actualAway={actualAway}
+      isResult={true}
+      onClose={() => {
+        setDismissed(true);
+        try { localStorage.setItem(`flip_pred_${slug}_result`, '1'); } catch (_) {}
+      }}
+    />
+  );
+}
+
+// Cleaner version that receives match.id from parent
+function ResultShareCardById({ matchId, home, away, slug, actualHome, actualAway }: {
+  matchId: number; home: string; away: string; slug: string;
+  actualHome: number; actualAway: number;
+}) {
+  const [myPred, setMyPred] = useState<{ outcome: 'home' | 'draw' | 'away'; confidence: number; homeScore?: number; awayScore?: number } | null>(null);
+  const [dismissed, setDismissed] = useState(false);
+
+  useEffect(() => {
+    const DISMISSED_KEY = `flip_result_shown_${slug}`;
+    try {
+      if (localStorage.getItem(DISMISSED_KEY)) { setDismissed(true); return; }
+    } catch (_) {}
+
+    const load = async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return;
+
+      const { data } = await supabase
+        .from('predictions')
+        .select('predicted_outcome, confidence_pct, predicted_home_score, predicted_away_score')
+        .eq('user_id', session.user.id)
+        .eq('match_id', matchId)
+        .single();
+
+      if (data) {
+        setMyPred({
+          outcome: data.predicted_outcome as 'home' | 'draw' | 'away',
+          confidence: data.confidence_pct,
+          homeScore: data.predicted_home_score ?? undefined,
+          awayScore: data.predicted_away_score ?? undefined,
+        });
+      }
+    };
+    load();
+  }, [matchId, slug]);
+
+  if (dismissed || !myPred) return null;
+
+  return (
+    <PredictionShareCard
+      home={home} away={away} slug={slug}
+      outcome={myPred.outcome} confidence={myPred.confidence}
+      homeScore={myPred.homeScore} awayScore={myPred.awayScore}
+      actualHome={actualHome} actualAway={actualAway}
+      isResult={true}
+      onClose={() => {
+        setDismissed(true);
+        try { localStorage.setItem(`flip_result_shown_${slug}`, '1'); } catch (_) {}
+      }}
+    />
   );
 }
 
@@ -524,6 +741,16 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
       </div>
 
       <div style={{ maxWidth: '700px', margin: '0 auto', padding: '32px 20px 0' }}>
+
+        {/* RESULT SHARE CARD — completed matches, logged-in users */}
+        {isCompleted && match?.id && (
+          <ResultShareCardById
+            matchId={match.id}
+            home={home} away={away} slug={slug}
+            actualHome={displayHomeScore}
+            actualAway={displayAwayScore}
+          />
+        )}
 
         {/* SOFT-AUTH PREDICT — only for upcoming matches */}
         {isUpcoming && (
