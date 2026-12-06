@@ -99,10 +99,20 @@ const nextConfig = {
 
       // ── GSC redirect-error fixes ───────────────────────────────────────────
 
-      // Country/league hub pages that moved or were removed
+      // Country hub pages → nations hub
+      {
+        source: '/india',
+        destination: '/nations',
+        permanent: true,
+      },
+      {
+        source: '/indonesia',
+        destination: '/nations',
+        permanent: true,
+      },
       {
         source: '/argentina',
-        destination: '/predict',
+        destination: '/nations',
         permanent: true,
       },
       {
@@ -112,12 +122,12 @@ const nextConfig = {
       },
       {
         source: '/nigeria',
-        destination: '/predict',
+        destination: '/nations',
         permanent: true,
       },
       {
         source: '/brazil',
-        destination: '/predict',
+        destination: '/nations',
         permanent: true,
       },
       {
