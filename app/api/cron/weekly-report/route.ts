@@ -48,7 +48,7 @@ export async function GET(request: NextRequest) {
       .from('predictions')
       .select('user_id, points_earned')
       .gte('created_at', weekAgo)
-    const activeIds = new Set((recentPreds || []).map((p: any) => p.user_id))
+    const activeIds = [...new Set((recentPreds || []).map((p: any) => p.user_id))]
 
     // Global top 10 leaderboard
     const { data: topLeaders } = await supabase
@@ -58,10 +58,12 @@ export async function GET(request: NextRequest) {
       .order('total_points', { ascending: false })
       .limit(10)
 
-    // Nation leaderboard
+    // All profiles for nation leaderboard
     const { data: allProfiles } = await supabase
       .from('profiles')
-      .select('country, total_points, id')
+      .select('id, country, total_points')
+
+    // Nation leaderboard
     const nationMap: Record<string, number> = {}
     allProfiles?.forEach((p: any) => {
       if (!p.country) return
@@ -71,17 +73,15 @@ export async function GET(request: NextRequest) {
       .sort((a, b) => b[1] - a[1])
       .slice(0, 5)
 
-    // This week's predictions count
+    // This week's stats
     const weekPreds = recentPreds?.length || 0
     const weekPts = (recentPreds || []).reduce((s: number, p: any) => s + (p.points_earned || 0), 0)
 
-    // Get emails for active users
-    const { data: authUsers } = await supabase.auth.admin.listUsers()
+    // Get emails for active users via RPC
+    const { data: emailRows } = await supabase
+      .rpc('get_active_user_emails', { user_ids: activeIds })
     const emailMap: Record<string, string> = {}
-    authUsers?.users?.forEach((u: any) => { if (u.email) emailMap[u.id] = u.email })
-
-    // Active profiles
-    const activeProfiles = (allProfiles || []).filter((p: any) => activeIds.has(p.id))
+    ;(emailRows || []).forEach((r: any) => { emailMap[r.id] = r.email })
 
     // Build leaderboard HTML
     const medals = ['🥇', '🥈', '🥉']
@@ -117,14 +117,11 @@ export async function GET(request: NextRequest) {
     }).join('')
 
     let sent = 0
-    // Send to active users only
-    for (const profile of activeProfiles) {
-      const email = emailMap[profile.id]
+    for (const userId of activeIds) {
+      const email = emailMap[userId]
       if (!email) continue
 
-      // Find this user's rank
-      const userRank = (topLeaders || []).findIndex((l: any) => l.id === profile.id) + 1
-      const userProfile = topLeaders?.find((l: any) => l.id === profile.id)
+      const userRank = (topLeaders || []).findIndex((l: any) => l.id === userId) + 1
 
       try {
         await resend.emails.send({
@@ -205,7 +202,7 @@ export async function GET(request: NextRequest) {
       } catch (e) {}
     }
 
-    return NextResponse.json({ sent, active_users: activeProfiles.length, week_predictions: weekPreds })
+    return NextResponse.json({ sent, active_users: activeIds.length, week_predictions: weekPreds })
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 })
   }
