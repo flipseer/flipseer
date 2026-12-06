@@ -187,13 +187,44 @@ export default async function MatchPage({ params }: Props) {
         'name': `${home} vs ${away}`,
         'alternateName': `${home} vs ${away} Prediction — ${competition}`,
         'url': `https://flipseer.com/matches/${slug}`,
-        ...(startDate && { 'startDate': startDate }),
+        ...(startDate && {
+          'startDate': startDate,
+          'endDate': startDate,
+        }),
         'eventStatus': eventStatus,
+        'eventAttendanceMode': 'https://schema.org/OnlineEventAttendanceMode',
         'sport': 'Football',
+        'image': [
+          match.home_team_logo || 'https://flipseer.com/og-image.png',
+          'https://flipseer.com/og-image.png',
+        ],
+        'description': isCompleted
+          ? `${home} ${match.home_score}-${match.away_score} ${away}. ${communityStats.total} Flipseer users predicted this ${competition} match.`
+          : `Predict ${home} vs ${away} in ${competition} before kickoff. Lock your call permanently on Flipseer. Free. No betting.`,
         'location': {
           '@type': 'Place',
-          'name': competition,
+          'name': `${competition} — ${meta.country}`,
           'address': { '@type': 'PostalAddress', 'addressCountry': meta.country },
+        },
+        'organizer': {
+          '@type': 'Organization',
+          'name': competition,
+          'url': meta.orgUrl,
+        },
+        'performer': [
+          { '@type': 'SportsTeam', 'name': home, ...(match.home_team_logo && { 'image': match.home_team_logo }) },
+          { '@type': 'SportsTeam', 'name': away, ...(match.away_team_logo && { 'image': match.away_team_logo }) },
+        ],
+        'offers': {
+          '@type': 'Offer',
+          'name': 'Free Prediction',
+          'price': '0',
+          'priceCurrency': 'USD',
+          'availability': isCompleted
+            ? 'https://schema.org/SoldOut'
+            : 'https://schema.org/InStock',
+          'url': `https://flipseer.com/matches/${slug}`,
+          'validFrom': meta.seasonStart,
         },
         'homeTeam': {
           '@type': 'SportsTeam',
@@ -204,11 +235,6 @@ export default async function MatchPage({ params }: Props) {
           '@type': 'SportsTeam',
           'name': away,
           ...(match.away_team_logo && { 'logo': match.away_team_logo }),
-        },
-        'organizer': {
-          '@type': 'Organization',
-          'name': competition,
-          'url': meta.orgUrl,
         },
         'superEvent': {
           '@type': 'SportsEvent',
@@ -222,9 +248,6 @@ export default async function MatchPage({ params }: Props) {
             'address': { '@type': 'PostalAddress', 'addressCountry': meta.country },
           },
         },
-        'description': isCompleted
-          ? `${home} ${match.home_score}-${match.away_score} ${away}. ${communityStats.total} Flipseer users predicted this ${competition} match.`
-          : `Predict ${home} vs ${away} in ${competition} before kickoff. Lock your call permanently on Flipseer. Free. No betting.`,
         ...(isCompleted && match.home_score !== null && {
           'subEvent': {
             '@type': 'Event',
