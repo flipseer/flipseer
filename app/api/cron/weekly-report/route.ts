@@ -22,7 +22,14 @@ const COUNTRY: Record<string, string> = {
 export async function GET(request: NextRequest) {
   const authHeader = request.headers.get('authorization')
   const isVercelCron = request.headers.get('x-vercel-cron-signature') !== null
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}` && !isVercelCron) {
+  const url = new URL(request.url)
+  const querySecret = url.searchParams.get('secret')
+
+  if (
+    authHeader !== `Bearer ${process.env.CRON_SECRET}` &&
+    !isVercelCron &&
+    querySecret !== process.env.CRON_SECRET
+  ) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
