@@ -116,7 +116,7 @@ export default function StudioClient() {
 
     const { data, error } = await supabase
       .from('studio_briefs')
-      .select('id, match_label, competition, social, newsletter, brief')
+      .select('id, match_label, competition, social_hooks, newsletter, brief')
       .eq('id', brief.id)
       .single();
 
@@ -127,7 +127,7 @@ export default function StudioClient() {
         id: data.id,
         match_label: data.match_label,
         competition: data.competition?.replace(' 2026/27', '') || data.competition,
-        social: data.social || '',
+        social: data.social_hooks || '',
         newsletter: data.newsletter || '',
         brief: data.brief || '',
       });
