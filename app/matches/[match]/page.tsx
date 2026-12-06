@@ -236,26 +236,20 @@ export default async function MatchPage({ params }: Props) {
           'name': away,
           ...(match.away_team_logo && { 'logo': match.away_team_logo }),
         },
-        'superEvent': {
+                'superEvent': {
           '@type': 'SportsEvent',
           '@id': `${tournamentUrls[competition] || 'https://flipseer.com'}#tournament`,
           'name': competition,
           'url': tournamentUrls[competition] || 'https://flipseer.com',
           'startDate': meta.seasonStart,
+          'endDate': '2027-05-31',
+          'eventStatus': 'https://schema.org/EventScheduled',
           'location': {
             '@type': 'Place',
             'name': meta.country,
             'address': { '@type': 'PostalAddress', 'addressCountry': meta.country },
           },
-        },
-        ...(isCompleted && match.home_score !== null && {
-          'subEvent': {
-            '@type': 'Event',
-            'name': 'Full Time',
-            'description': `${home} ${match.home_score}–${match.away_score} ${away}`,
-          },
-        }),
-      },
+        },      },
       {
         '@type': 'DataFeed',
         '@id': `https://flipseer.com/matches/${slug}#predictions`,
