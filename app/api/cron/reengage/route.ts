@@ -26,7 +26,14 @@ const COUNTRY: Record<string, string> = {
 export async function GET(request: NextRequest) {
   const authHeader = request.headers.get('authorization')
   const isVercelCron = request.headers.get('x-vercel-cron-signature') !== null
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}` && !isVercelCron) {
+  const url = new URL(request.url)
+  const querySecret = url.searchParams.get('secret')
+
+  if (
+    authHeader !== `Bearer ${process.env.CRON_SECRET}` &&
+    !isVercelCron &&
+    querySecret !== process.env.CRON_SECRET
+  ) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
@@ -76,7 +83,7 @@ export async function GET(request: NextRequest) {
     const { data: profiles } = await supabase
       .from('profiles')
       .select('id, username, country, total_points, prediction_count')
-    
+
     // Users who did NOT predict last week but are registered
     const inactiveProfiles = (profiles || []).filter(
       (p: any) => !activeIds.has(p.id)
@@ -86,10 +93,12 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ sent: 0, message: 'Everyone predicted this week!' })
     }
 
-    // Get emails
-    const { data: authUsers } = await supabase.auth.admin.listUsers()
+    // Get emails via RPC (avoids listUsers() admin permission issues)
+    const inactiveIds = inactiveProfiles.map((p: any) => p.id)
+    const { data: emailRows } = await supabase
+      .rpc('get_active_user_emails', { user_ids: inactiveIds })
     const emailMap: Record<string, string> = {}
-    authUsers?.users?.forEach((u: any) => { if (u.email) emailMap[u.id] = u.email })
+    ;(emailRows || []).forEach((r: any) => { emailMap[r.id] = r.email })
 
     // Nation leaderboard for context
     const nationMap: Record<string, number> = {}
