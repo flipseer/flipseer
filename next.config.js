@@ -181,8 +181,18 @@ const nextConfig = {
         destination: '/predict',
         permanent: true,
       },
+      {
+        source: '/matches/france-vs-morocco',
+        destination: '/predict',
+        permanent: true,
+      },
+      {
+        source: '/groups',
+        destination: '/leaderboard',
+        permanent: true,
+      },
     ]
-  },
+      },
 }
 module.exports = withSentryConfig(nextConfig, {
   org: 'flipseer',
