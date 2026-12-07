@@ -191,6 +191,8 @@ const nextConfig = {
         destination: '/leaderboard',
         permanent: true,
       },
+
+      { source: '/track-record', destination: '/leaderboard', permanent: true },
     ]
       },
 }
