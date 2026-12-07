@@ -9,6 +9,10 @@ Disallow: /api/cron/
 Disallow: /auth/callback
 Disallow: /auth/
 Disallow: /groups/join/
+Disallow: /register/
+Disallow: /register
+Disallow: /login/
+Disallow: /login
 
 # Sitemap
 Sitemap: https://flipseer.com/sitemap.xml
