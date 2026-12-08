@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { createClient } from '@/lib/supabase-browser';
 
 const supabase = createClient();
@@ -52,7 +52,6 @@ function PredictionShareCard({
 
   let resultLine = '';
   if (isResult && actualHome !== undefined && actualAway !== undefined) {
-    // Check if prediction was correct
     const actualOutcome = actualHome > actualAway ? 'home' : actualHome < actualAway ? 'away' : 'draw';
     const correct = actualOutcome === outcome;
     resultLine = correct ? '✅ Called it!' : '❌ Didn\'t land — but it\'s on record';
@@ -149,6 +148,7 @@ function SoftAuthPredict({ match, home, away, slug }: { match: any; home: string
   const [homeScore, setHomeScore] = useState('');
   const [awayScore, setAwayScore] = useState('');
   const [confidence, setConfidence] = useState(60);
+  const [displayConfidence, setDisplayConfidence] = useState(60); // for immediate visual feedback
   const [showModal, setShowModal] = useState(false);
   const [authMode, setAuthMode] = useState<'signup' | 'login'>('signup');
   const [email, setEmail] = useState('');
@@ -158,6 +158,16 @@ function SoftAuthPredict({ match, home, away, slug }: { match: any; home: string
   const [locked, setLocked] = useState(false);
   const [lockedOutcome, setLockedOutcome] = useState<'home' | 'draw' | 'away' | null>(null);
   const [submitError, setSubmitError] = useState('');
+  const [cachedSession, setCachedSession] = useState<any>(null);
+  const [lockLoading, setLockLoading] = useState(false);
+  const confidenceDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Pre-fetch session on mount so Lock button is instant
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setCachedSession(session);
+    });
+  }, []);
 
   // Restore any previous selection from localStorage
   useEffect(() => {
@@ -168,7 +178,10 @@ function SoftAuthPredict({ match, home, away, slug }: { match: any; home: string
         if (parsed.outcome) setOutcome(parsed.outcome);
         if (parsed.homeScore !== undefined) setHomeScore(parsed.homeScore);
         if (parsed.awayScore !== undefined) setAwayScore(parsed.awayScore);
-        if (parsed.confidence) setConfidence(parsed.confidence);
+        if (parsed.confidence) {
+          setConfidence(parsed.confidence);
+          setDisplayConfidence(parsed.confidence);
+        }
       }
     } catch (_) {}
   }, [STORAGE_KEY]);
@@ -181,8 +194,17 @@ function SoftAuthPredict({ match, home, away, slug }: { match: any; home: string
     } catch (_) {}
   }, [outcome, homeScore, awayScore, confidence, STORAGE_KEY]);
 
-  const confidenceLabel = confidence >= 80 ? '×1.4 multiplier' : confidence >= 60 ? '×1.2 multiplier' : confidence >= 40 ? '×1.0' : '×0.8 multiplier';
-  const confidenceColor = confidence >= 80 ? '#2E9E5E' : confidence >= 60 ? '#F59E0B' : confidence >= 40 ? '#9CA3AF' : '#EF4444';
+  // Debounced confidence update — visual is instant, state update is debounced
+  const handleConfidenceChange = useCallback((val: number) => {
+    setDisplayConfidence(val); // instant visual
+    if (confidenceDebounceRef.current) clearTimeout(confidenceDebounceRef.current);
+    confidenceDebounceRef.current = setTimeout(() => {
+      setConfidence(val);
+    }, 100);
+  }, []);
+
+  const confidenceLabel = displayConfidence >= 80 ? '×1.4 multiplier' : displayConfidence >= 60 ? '×1.2 multiplier' : displayConfidence >= 40 ? '×1.0' : '×0.8 multiplier';
+  const confidenceColor = displayConfidence >= 80 ? '#2E9E5E' : displayConfidence >= 60 ? '#F59E0B' : displayConfidence >= 40 ? '#9CA3AF' : '#EF4444';
 
   const submitPrediction = async (session: any) => {
     setSubmitError('');
@@ -217,15 +239,26 @@ function SoftAuthPredict({ match, home, away, slug }: { match: any; home: string
   };
 
   const handleLock = async () => {
-    if (!outcome) return;
+    if (!outcome || lockLoading) return;
     setSubmitError('');
+    setLockLoading(true);
 
-    // Check if already signed in
-    const { data: { session } } = await supabase.auth.getSession();
-    if (session) {
-      await submitPrediction(session);
-    } else {
-      setShowModal(true);
+    try {
+      // Use cached session for instant response — no network call on click
+      if (cachedSession) {
+        await submitPrediction(cachedSession);
+      } else {
+        // Fallback: re-check session (handles edge case of session expiry)
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session) {
+          setCachedSession(session);
+          await submitPrediction(session);
+        } else {
+          setShowModal(true);
+        }
+      }
+    } finally {
+      setLockLoading(false);
     }
   };
 
@@ -252,6 +285,7 @@ function SoftAuthPredict({ match, home, away, slug }: { match: any; home: string
     }
 
     if (session) {
+      setCachedSession(session);
       await submitPrediction(session);
     }
     setAuthLoading(false);
@@ -315,9 +349,10 @@ function SoftAuthPredict({ match, home, away, slug }: { match: any; home: string
         <div style={{ marginBottom: '24px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
             <span style={{ fontSize: '11px', color: '#4B5563', letterSpacing: '1px', textTransform: 'uppercase' }}>Confidence</span>
-            <span style={{ fontSize: '13px', fontWeight: 'bold', color: confidenceColor }}>{confidence}% <span style={{ fontSize: '11px', color: '#4B5563' }}>({confidenceLabel})</span></span>
+            <span style={{ fontSize: '13px', fontWeight: 'bold', color: confidenceColor }}>{displayConfidence}% <span style={{ fontSize: '11px', color: '#4B5563' }}>({confidenceLabel})</span></span>
           </div>
-          <input type="range" min={1} max={100} value={confidence} onChange={e => setConfidence(Number(e.target.value))}
+          <input type="range" min={1} max={100} value={displayConfidence}
+            onChange={e => handleConfidenceChange(Number(e.target.value))}
             style={{ width: '100%', accentColor: '#2E9E5E' }} />
         </div>
 
@@ -328,15 +363,16 @@ function SoftAuthPredict({ match, home, away, slug }: { match: any; home: string
         )}
 
         {/* Lock button */}
-        <button onClick={handleLock} disabled={!outcome} style={{
+        <button onClick={handleLock} disabled={!outcome || lockLoading} style={{
           width: '100%', padding: '16px', borderRadius: '10px',
           backgroundColor: outcome ? '#2E9E5E' : '#1A3A1A',
           color: outcome ? 'white' : '#4B5563',
           border: 'none', fontSize: '15px', fontWeight: 'bold',
-          cursor: outcome ? 'pointer' : 'not-allowed',
+          cursor: outcome && !lockLoading ? 'pointer' : 'not-allowed',
           transition: 'all 0.15s ease',
+          opacity: lockLoading ? 0.8 : 1,
         }}>
-          {outcome ? '🔒 Lock My Prediction →' : 'Pick an outcome above'}
+          {lockLoading ? 'Saving...' : outcome ? '🔒 Lock My Prediction →' : 'Pick an outcome above'}
         </button>
         <p style={{ fontSize: '11px', color: '#4B5563', textAlign: 'center', marginTop: '10px' }}>
           Free forever · No card · Locks at kickoff
@@ -422,8 +458,6 @@ function ResultShareCard({ home, away, slug, actualHome, actualAway }: {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return;
 
-      // Try localStorage first (from soft-auth flow on this slug)
-      // Then fall back to Supabase query
       const { data } = await supabase
         .from('predictions')
         .select('predicted_outcome, confidence_pct, predicted_home_score, predicted_away_score, match_id')
@@ -432,18 +466,11 @@ function ResultShareCard({ home, away, slug, actualHome, actualAway }: {
         .limit(20);
 
       if (!data) return;
-      // We don't have match.id here — find by slug via a join isn't possible without it
-      // So we just check if any prediction exists and show for the most recent if match matches
-      // The parent already passes match, so we could use match.id — but this component doesn't get it.
-      // We'll check localStorage as a signal the user predicted this specific match.
       const STORAGE_KEY = `flip_pred_${slug}_result`;
       try {
         const cached = localStorage.getItem(STORAGE_KEY);
-        if (cached) { setDismissed(true); return; } // already shown
+        if (cached) { setDismissed(true); return; }
       } catch (_) {}
-
-      // Show share card for first prediction found (parent should filter by match_id)
-      // This is handled by ResultShareCardById below
     };
     load();
   }, [slug]);
