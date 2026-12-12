@@ -29,11 +29,21 @@ type CommunityStats = {
 const LEAGUES = [
   { key: 'EPL 2026/27',      label: 'EPL',      icon: '&#x1F3F4;',           color: '#8B5CF6', active: true },
   { key: 'UCL 2026/27',      label: 'UCL',       icon: '&#x2B50;',            color: '#A78BFA', active: true },
+  { key: 'FA Cup 2026/27',     label: 'FA Cup',    icon: '&#x1F3C6;',           color: '#DC2626', active: true },
   { key: 'Liga 1 2026/27',   label: 'Liga 1',    icon: '&#x1F1EE;&#x1F1E9;', color: '#CE1126', active: true },
   { key: 'Ghana PL 2026/27', label: 'Ghana PL',  icon: '&#x1F1EC;&#x1F1ED;', color: '#F59E0B', active: true },
   { key: 'NPFL 2026/27',     label: 'NPFL',      icon: '&#x1F1F3;&#x1F1EC;', color: '#008751', active: false },
   { key: 'ISL 2026/27',      label: 'ISL',       icon: '&#x1F1EE;&#x1F1F3;', color: '#FF6B35', active: true },
 ];
+
+// Lets competition pages deep-link to a tab, e.g. /predict?league=fa-cup
+function leagueFromParam(p: string | null): string | null {
+  if (!p) return null;
+  const norm = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const v = norm(p);
+  const hit = LEAGUES.find(l => l.active && (norm(l.label) === v || norm(l.key) === v));
+  return hit ? hit.key : null;
+}
 
 function formatKickoffLocal(kickoffUtc: string): string {
   const utcString = kickoffUtc.endsWith('Z') ? kickoffUtc : kickoffUtc.replace(' ', 'T') + 'Z';
@@ -217,7 +227,11 @@ function MatchCard({
   const handleShare = async () => {
     if (!pred?.outcome) return;
     if (navigator.share) {
-      await navigator.share({ title: 'My Flipseer Prediction', text: shareText, url: predictionShareUrl });
+      try {
+        await navigator.share({ title: 'My Flipseer Prediction', text: shareText, url: predictionShareUrl });
+      } catch {
+        return; // user closed the share sheet
+      }
     } else {
       window.open('https://wa.me/?text=' + encodeURIComponent(shareText), '_blank');
     }
@@ -398,6 +412,20 @@ export default function Predict() {
   const [authChecked, setAuthChecked] = useState(false);
   const DAILY_LIMIT = 40;
 
+  // Community split only for the matches on screen (was: every prediction, capped at 1000 rows)
+  const loadCommunity = async (matchIds: number[]) => {
+    if (!matchIds.length) return;
+    const { data } = await supabase.from('predictions').select('match_id, predicted_outcome').in('match_id', matchIds);
+    if (!data) return;
+    const stats: { [key: number]: CommunityStats } = {};
+    data.forEach((p: any) => {
+      if (!stats[p.match_id]) stats[p.match_id] = { home: 0, draw: 0, away: 0, total: 0 };
+      stats[p.match_id][p.predicted_outcome as 'home' | 'draw' | 'away']++;
+      stats[p.match_id].total++;
+    });
+    setCommunity(prev => ({ ...prev, ...stats }));
+  };
+
   useEffect(() => {
     if (!signupTracked.current) {
       const params = new URLSearchParams(window.location.search);
@@ -415,26 +443,17 @@ export default function Predict() {
       const { data: { session } } = await supabase.auth.getSession();
       setAuthChecked(true);
       setMatchesLoading(true);
-      const [matchRes, commRes] = await Promise.all([
-        supabase.from('matches')
-          .select('id, api_id, home_team, away_team, home_team_logo, away_team_logo, kickoff, status, league, competition')
-          .in('status', ['upcoming'])
-          .eq('competition', 'EPL 2026/27')
-          .order('kickoff', { ascending: true }),
-        supabase.from('predictions').select('match_id, predicted_outcome'),
-      ]);
-      setMatches(matchRes.data || []);
+      const startKey = leagueFromParam(new URLSearchParams(window.location.search).get('league')) || 'EPL 2026/27';
+      if (startKey !== 'EPL 2026/27') setActiveLeague(startKey);
+      const matchRes = await supabase.from('matches')
+        .select('id, api_id, home_team, away_team, home_team_logo, away_team_logo, kickoff, status, league, competition')
+        .in('status', ['upcoming'])
+        .eq('competition', startKey)
+        .order('kickoff', { ascending: true });
+      const startMatches = matchRes.data || [];
+      setMatches(startMatches);
       setMatchesLoading(false);
-      const commData = commRes.data;
-      if (commData) {
-        const stats: { [key: number]: CommunityStats } = {};
-        commData.forEach((p: any) => {
-          if (!stats[p.match_id]) stats[p.match_id] = { home: 0, draw: 0, away: 0, total: 0 };
-          stats[p.match_id][p.predicted_outcome as 'home' | 'draw' | 'away']++;
-          stats[p.match_id].total++;
-        });
-        setCommunity(stats);
-      }
+      loadCommunity(startMatches.map((m: any) => m.id));
       if (session) {
         setUser(session.user);
         const [profileRes, predRes] = await Promise.all([
@@ -482,6 +501,7 @@ export default function Predict() {
       .order('kickoff', { ascending: true });
     setMatches(data || []);
     setMatchesLoading(false);
+    loadCommunity((data || []).map((m: any) => m.id));
   };
 
   const handlePredict = (matchId: number, outcome: string) => {
@@ -597,7 +617,7 @@ export default function Predict() {
           <div style={{ background: 'linear-gradient(135deg, #1A0B2E, #2D1B69)', border: '2px solid #8B5CF6', borderRadius: '14px', padding: '16px 20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
             <div>
               <div style={{ fontSize: '14px', fontWeight: 'bold', color: 'white', marginBottom: '4px' }}>
-                ⚽ EPL · UCL · Liga 1 · Ghana PL — all live now
+                ⚽ EPL · UCL · FA Cup · Liga 1 · Ghana PL · ISL — all live now
               </div>
               <div style={{ fontSize: '12px', color: '#9CA3AF' }}>
                 Sign in free. Predict before kickoff. Build your permanent Football Reputation.
