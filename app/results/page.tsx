@@ -18,6 +18,7 @@ export default function ResultsPage() {
   const COMPETITIONS = [
     { key: 'EPL 2026/27',      label: '🏴󠁧󠁢󠁥󠁮󠁧󠁿 EPL',      color: '#8B5CF6' },
     { key: 'UCL 2026/27',      label: '⭐ UCL',          color: '#F59E0B' },
+    { key: 'FA Cup 2026/27',    label: '🏆 FA Cup',       color: '#DC2626' },
     { key: 'Liga 1 2026/27',   label: '🇮🇩 Liga 1',      color: '#CE1126' },
     { key: 'Ghana PL 2026/27', label: '🇬🇭 Ghana PL',    color: '#2E9E5E' },
     { key: 'ISL 2026/27',      label: '🇮🇳 ISL',         color: '#FF6B00' },
