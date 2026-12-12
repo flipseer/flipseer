@@ -32,7 +32,7 @@ export async function GET(req: NextRequest){
     const wStart=new Date(now.getTime()-24*60*60*1000).toISOString()
     const wEnd=new Date(now.getTime()+3*60*60*1000).toISOString()
     const sCut=new Date(now.getTime()-3*60*60*1000).toISOString()
-    // FIX: cap how far back "stale" matches are retried, so old unfixable rows don't pile up forever
+    // Cap how far back "stale" matches are retried, so old unfixable rows don't pile up forever
     const lbCut=new Date(now.getTime()-14*24*60*60*1000).toISOString()
 
     const {data:wm}=await supabase.from('matches').select('id,api_id,home_team,away_team,kickoff,status,home_score,away_score,competition,tg_kickoff_posted,tg_halftime_posted,tg_last_home_score,tg_last_away_score').in('status',['upcoming','locked','live']).gte('kickoff',wStart).lte('kickoff',wEnd)
@@ -44,7 +44,7 @@ export async function GET(req: NextRequest){
     if(!matches.length){log.push('No matches');return NextResponse.json({ok:true,log})}
     log.push('Matches: '+matches.length)
 
-    // FIX: a single null api_id makes API-Football reject the WHOLE batch (HTTP 200, empty response).
+    // A single null api_id makes API-Football reject the WHOLE batch (HTTP 200, empty response).
     // Only send mapped matches, and log the rest so they are visible.
     const mapped=matches.filter((m:any)=>m.api_id)
     const unmapped=matches.filter((m:any)=>!m.api_id)
@@ -57,13 +57,16 @@ export async function GET(req: NextRequest){
       if(r.ok){
         const d=await r.json()
         fixtures.push(...(d?.response||[]))
-        // FIX: API-Football reports problems inside a 200 body; surface them
+        // API-Football reports problems inside a 200 body; surface them
         const errs=d?.errors
         if(errs&&(Array.isArray(errs)?errs.length>0:Object.keys(errs).length>0))log.push('API errors: '+JSON.stringify(errs).slice(0,200))
       }
       else log.push('API err: '+r.status)
     }
     log.push('Fixtures: '+fixtures.length)
+
+    // Matches the API says are postponed — must not be locked by the stale sweep below
+    const postponedIds=new Set<number>()
 
     for(const fix of fixtures){
       const apiId=fix.fixture?.id
@@ -78,15 +81,32 @@ export async function GET(req: NextRequest){
       log.push(match.home_team+' vs '+match.away_team+' | '+st+' | DB:'+match.status)
 
       const koTime=new Date(match.kickoff.endsWith('Z')?match.kickoff:match.kickoff.replace(' ','T')+'Z').getTime()
+      const apiKo=fix.fixture?.date?new Date(fix.fixture.date).getTime():null
       const inPlay=['1H','HT','2H','ET','P','BT'].includes(st)
       const finished=['FT','AET','PEN'].includes(st)
       const abandoned=['CANC','ABD','AWD','WO'].includes(st)
       const halftime=st==='HT'
       const pastKo=now.getTime()>=koTime
+      const postponed=st==='PST'
+      // Not started, and the API now has a kickoff in the future that differs from ours (rescheduled)
+      const rescheduled=['NS','TBD'].includes(st)&&apiKo!==null&&apiKo>now.getTime()&&Math.abs(apiKo-koTime)>60*1000
       const flag=COMP_EMOJI[match.competition]||'⚽'
       const comp=COMP_SHORT[match.competition]||match.competition
       const slug=slugify(match.home_team)+'-vs-'+slugify(match.away_team)
       const url='https://flipseer.com/matches/'+slug
+
+      // Postponed / rescheduled: keep (or put back) in 'upcoming' so predictions stay open, never lock
+      if(postponed||rescheduled){
+        postponedIds.add(match.id)
+        if(match.status!=='live'&&match.status!=='completed'&&(match.status!=='upcoming'||rescheduled)){
+          const upd:any={status:'upcoming'}
+          if(rescheduled&&apiKo!==null)upd.kickoff=new Date(apiKo).toISOString().replace('T',' ').replace('Z','')
+          const {error:re}=await supabase.from('matches').update(upd).eq('id',match.id)
+          if(re)log.push('RESCHEDULE ERR: '+re.message)
+          else{match.status='upcoming';log.push((postponed?'POSTPONED':'RESCHEDULED')+' -> UPCOMING: '+match.home_team+' vs '+match.away_team)}
+        }
+        continue
+      }
 
       if((inPlay||pastKo)&&match.status==='upcoming'){
         await supabase.from('matches').update({status:'locked'}).eq('id',match.id)
@@ -171,24 +191,37 @@ export async function GET(req: NextRequest){
 
     const toCut=new Date(now.getTime()-3.5*60*60*1000).toISOString()
 
-    // FIX: matches still 'upcoming' long after kickoff (no API result, e.g. unmapped) were never swept.
-    // Lock them so predictions close; the sweep below decides what to do with them.
+    // Matches still 'upcoming' long after kickoff (no API result, e.g. unmapped) were never swept.
+    // Lock them so predictions close — except ones the API says are postponed/rescheduled.
     const {data:staleUp}=await supabase.from('matches').select('id,home_team,away_team').eq('status','upcoming').lt('kickoff',toCut).gt('kickoff',lbCut)
     for(const m of staleUp||[]){
+      if(postponedIds.has(m.id))continue
       await supabase.from('matches').update({status:'locked'}).eq('id',m.id)
       log.push('STALE UPCOMING -> LOCKED: id='+m.id+' '+m.home_team+' vs '+m.away_team)
     }
 
-    const {data:stuck}=await supabase.from('matches').select('id,home_team,away_team,home_score,away_score').in('status',['live','locked']).lt('kickoff',toCut)
+    const {data:stuck}=await supabase.from('matches').select('id,home_team,away_team,home_score,away_score,results_processed').in('status',['live','locked']).lt('kickoff',toCut)
     for(const m of stuck||[]){
-      // FIX: never auto-complete a match that has no recorded score (it defaulted to a 0-0 draw before).
+      // Never auto-complete a match that has no recorded score (it defaulted to a 0-0 draw before).
       if(m.home_score===null||m.away_score===null){
         log.push('STUCK, NO SCORE (fix manually): id='+m.id+' '+m.home_team+' vs '+m.away_team)
         continue
       }
       const h=m.home_score,a=m.away_score
-      await supabase.from('matches').update({status:'completed',winner:h>a?'home':a>h?'away':'draw'}).eq('id',m.id)
+      const {error:te}=await supabase.from('matches').update({status:'completed',winner:h>a?'home':a>h?'away':'draw'}).eq('id',m.id)
+      if(te){log.push('TIMEOUT UPDATE ERR: '+te.message);continue}
       log.push('TIMEOUT: '+m.home_team+' vs '+m.away_team)
+
+      // Score the predictions too, otherwise this match would be completed with no points awarded.
+      if(!m.results_processed){
+        const {error:pe}=await supabase.rpc('process_match_results',{p_match_id:m.id})
+        if(pe){log.push('TIMEOUT PTS ERR: '+pe.message)}else{
+          await supabase.from('matches').update({results_processed:true}).eq('id',m.id)
+          log.push('TIMEOUT PTS OK: '+m.id)
+        }
+        const {error:be}=await supabase.rpc('award_badges',{p_match_id:m.id})
+        if(be)log.push('TIMEOUT BADGE ERR: '+be.message);else log.push('TIMEOUT BADGE OK: '+m.id)
+      }
     }
 
     log.push('Done: '+new Date().toISOString())
