@@ -7,18 +7,18 @@ export const maxDuration = 60
 const COMP_EMOJI: Record<string,string> = {'EPL 2026/27':'🏴󠁧󠁢󠁥󠁮󠁧󠁿','UCL 2026/27':'⭐','Liga 1 2026/27':'🇮🇩','Ghana PL 2026/27':'🇬🇭','ISL 2026/27':'🇮🇳'}
 const COMP_SHORT: Record<string,string> = {'EPL 2026/27':'EPL','UCL 2026/27':'UCL','Liga 1 2026/27':'Liga 1','Ghana PL 2026/27':'Ghana PL','ISL 2026/27':'ISL'}
 
-function slugify(s: string){return s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')}
+function slugify(s: string){return s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')}
 
 async function tg(text: string, token: string){
   try{const r=await fetch(`https://api.telegram.org/bot${token}/sendMessage`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:'@flipseer',text,parse_mode:'HTML',disable_web_page_preview:true})});const d=await r.json();return d.ok===true}catch{return false}
 }
 
 export async function GET(req: NextRequest){
-  const authHeader = req.headers.get('authorization');
-const secret = req.nextUrl.searchParams.get('secret');
-const isVercelCron = authHeader === `Bearer ${process.env.CRON_SECRET}`;
-const isManual = secret === process.env.CRON_SECRET;
-if (!isVercelCron && !isManual) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const authHeader = req.headers.get('authorization')
+  const secret = req.nextUrl.searchParams.get('secret')
+  const isVercelCron = authHeader === `Bearer ${process.env.CRON_SECRET}`
+  const isManual = secret === process.env.CRON_SECRET
+  if (!isVercelCron && !isManual) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   const supabase=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.SUPABASE_SERVICE_ROLE_KEY!)
   const apiKey=process.env.API_FOOTBALL_KEY
@@ -32,9 +32,11 @@ if (!isVercelCron && !isManual) return NextResponse.json({ error: 'Unauthorized'
     const wStart=new Date(now.getTime()-24*60*60*1000).toISOString()
     const wEnd=new Date(now.getTime()+3*60*60*1000).toISOString()
     const sCut=new Date(now.getTime()-3*60*60*1000).toISOString()
+    // FIX: cap how far back "stale" matches are retried, so old unfixable rows don't pile up forever
+    const lbCut=new Date(now.getTime()-14*24*60*60*1000).toISOString()
 
     const {data:wm}=await supabase.from('matches').select('id,api_id,home_team,away_team,kickoff,status,home_score,away_score,competition,tg_kickoff_posted,tg_halftime_posted,tg_last_home_score,tg_last_away_score').in('status',['upcoming','locked','live']).gte('kickoff',wStart).lte('kickoff',wEnd)
-    const {data:sm}=await supabase.from('matches').select('id,api_id,home_team,away_team,kickoff,status,home_score,away_score,competition,tg_kickoff_posted,tg_halftime_posted,tg_last_home_score,tg_last_away_score').in('status',['locked','live','upcoming']).lt('kickoff',sCut)
+    const {data:sm}=await supabase.from('matches').select('id,api_id,home_team,away_team,kickoff,status,home_score,away_score,competition,tg_kickoff_posted,tg_halftime_posted,tg_last_home_score,tg_last_away_score').in('status',['locked','live','upcoming']).lt('kickoff',sCut).gt('kickoff',lbCut)
 
     const seen=new Set<number>()
     const matches=[...(wm||[]),...(sm||[])].filter((m:any)=>{if(seen.has(m.id))return false;seen.add(m.id);return true})
@@ -42,11 +44,23 @@ if (!isVercelCron && !isManual) return NextResponse.json({ error: 'Unauthorized'
     if(!matches.length){log.push('No matches');return NextResponse.json({ok:true,log})}
     log.push('Matches: '+matches.length)
 
+    // FIX: a single null api_id makes API-Football reject the WHOLE batch (HTTP 200, empty response).
+    // Only send mapped matches, and log the rest so they are visible.
+    const mapped=matches.filter((m:any)=>m.api_id)
+    const unmapped=matches.filter((m:any)=>!m.api_id)
+    for(const m of unmapped)log.push('NO API ID: id='+m.id+' '+m.home_team+' vs '+m.away_team+' | '+m.status+' | '+m.kickoff)
+
     const fixtures:any[]=[]
-    for(let i=0;i<matches.length;i+=20){
-      const ids=matches.slice(i,i+20).map((m:any)=>m.api_id).join('-')
+    for(let i=0;i<mapped.length;i+=20){
+      const ids=mapped.slice(i,i+20).map((m:any)=>m.api_id).join('-')
       const r=await fetch('https://v3.football.api-sports.io/fixtures?ids='+ids,{headers:{'x-apisports-key':apiKey},cache:'no-store'})
-      if(r.ok){const d=await r.json();fixtures.push(...(d?.response||[]))}
+      if(r.ok){
+        const d=await r.json()
+        fixtures.push(...(d?.response||[]))
+        // FIX: API-Football reports problems inside a 200 body; surface them
+        const errs=d?.errors
+        if(errs&&(Array.isArray(errs)?errs.length>0:Object.keys(errs).length>0))log.push('API errors: '+JSON.stringify(errs).slice(0,200))
+      }
       else log.push('API err: '+r.status)
     }
     log.push('Fixtures: '+fixtures.length)
@@ -156,9 +170,23 @@ if (!isVercelCron && !isManual) return NextResponse.json({ error: 'Unauthorized'
     }
 
     const toCut=new Date(now.getTime()-3.5*60*60*1000).toISOString()
+
+    // FIX: matches still 'upcoming' long after kickoff (no API result, e.g. unmapped) were never swept.
+    // Lock them so predictions close; the sweep below decides what to do with them.
+    const {data:staleUp}=await supabase.from('matches').select('id,home_team,away_team').eq('status','upcoming').lt('kickoff',toCut).gt('kickoff',lbCut)
+    for(const m of staleUp||[]){
+      await supabase.from('matches').update({status:'locked'}).eq('id',m.id)
+      log.push('STALE UPCOMING -> LOCKED: id='+m.id+' '+m.home_team+' vs '+m.away_team)
+    }
+
     const {data:stuck}=await supabase.from('matches').select('id,home_team,away_team,home_score,away_score').in('status',['live','locked']).lt('kickoff',toCut)
     for(const m of stuck||[]){
-      const h=m.home_score??0,a=m.away_score??0
+      // FIX: never auto-complete a match that has no recorded score (it defaulted to a 0-0 draw before).
+      if(m.home_score===null||m.away_score===null){
+        log.push('STUCK, NO SCORE (fix manually): id='+m.id+' '+m.home_team+' vs '+m.away_team)
+        continue
+      }
+      const h=m.home_score,a=m.away_score
       await supabase.from('matches').update({status:'completed',winner:h>a?'home':a>h?'away':'draw'}).eq('id',m.id)
       log.push('TIMEOUT: '+m.home_team+' vs '+m.away_team)
     }
