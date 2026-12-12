@@ -46,10 +46,10 @@ const nextConfig = {
         destination: '/ghana-premier-league',
         permanent: true,
       },
-      // /leagues page doesn't exist
+      // Private leagues live at /groups
       {
         source: '/leagues',
-        destination: '/leaderboard',
+        destination: '/groups',
         permanent: true,
       },
       // AFCON 2027 alternate slugs → canonical /afcon
@@ -79,10 +79,10 @@ const nextConfig = {
         destination: '/asian-cup-2027',
         permanent: true,
       },
-      // Indonesian Super League → nations hub (TODO: point to the Indonesian league page once it exists)
+      // Indonesian Super League → canonical /indian-super-league
       {
         source: '/indonesian-super-league',
-        destination: '/nations',
+        destination: '/indian-super-league',
         permanent: true,
       },
       // NPFL short slug → canonical /nigeria-premier-league
@@ -181,13 +181,6 @@ const nextConfig = {
         destination: '/predict',
         permanent: true,
       },
-      {
-        source: '/groups',
-        destination: '/leaderboard',
-        permanent: true,
-      },
-
-      { source: '/track-record', destination: '/leaderboard', permanent: true },
     ]
   },
 }
