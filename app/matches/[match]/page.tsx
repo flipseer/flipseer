@@ -1,4 +1,5 @@
 import { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { createClient } from '@supabase/supabase-js';
 import MatchPageClient from './MatchPageClient';
 
@@ -24,7 +25,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const home = match?.home_team || '';
   const away = match?.away_team || '';
 
-  if (!home || !away) return { title: 'Match Not Found | Flipseer' };
+  if (!home || !away) return { title: 'Match Not Found | Flipseer', robots: 'noindex' };
 
   const competition = match?.competition?.replace(' 2026/27', '') || 'Football';
   const isCompleted = match?.status === 'completed';
@@ -81,17 +82,8 @@ export default async function MatchPage({ params }: Props) {
 
   const match = matches?.[0] || null;
 
-  if (!match) {
-    return (
-      <main style={{ backgroundColor: '#0D1F0F', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontFamily: 'Arial, sans-serif' }}>
-        <div style={{ textAlign: 'center' }}>
-          <div style={{ fontSize: '48px', marginBottom: '16px' }}>⚽</div>
-          <h1 style={{ fontFamily: 'Georgia, serif', fontSize: '24px', marginBottom: '8px' }}>Match not found</h1>
-          <a href="/predict" style={{ color: '#2E9E5E' }}>View all matches →</a>
-        </div>
-      </main>
-    );
-  }
+  // Real 404 (was a 200 page saying 'not found' = soft 404 in Google)
+  if (!match) notFound();
 
   const home = match.home_team;
   const away = match.away_team;
@@ -159,12 +151,13 @@ export default async function MatchPage({ params }: Props) {
     'EPL':      { tz: '+00:00', country: 'England',   orgUrl: 'https://flipseer.com/predictions/epl',         seasonStart: '2026-08-16' },
     'UCL':      { tz: '+01:00', country: 'Europe',    orgUrl: 'https://flipseer.com/predictions/ucl',         seasonStart: '2026-09-16' },
     'Ghana PL': { tz: '+00:00', country: 'Ghana',     orgUrl: 'https://flipseer.com/predictions/ghana-pl',    seasonStart: '2026-10-01' },
+    'FA Cup':   { tz: '+00:00', country: 'England',   orgUrl: 'https://flipseer.com/fa-cup',                  seasonStart: '2026-08-01' },
   };
   const meta = competitionMeta[competition] || { tz: '+00:00', country: 'International', orgUrl: 'https://flipseer.com', seasonStart: '2026-08-01' };
 
-  const startDate = kickoffUtc
-    ? kickoffUtc.replace('Z', meta.tz === '+00:00' ? 'Z' : meta.tz)
-    : null;
+  // kickoff is stored in UTC, so keep the Z. (Swapping Z for a local offset without converting
+  // moved the start time by the offset, e.g. Liga 1 by 7 hours.)
+  const startDate = kickoffUtc;
 
   const eventStatus = isCompleted
     ? 'https://schema.org/EventCompleted'
@@ -176,6 +169,7 @@ export default async function MatchPage({ params }: Props) {
     'EPL':      'https://flipseer.com/premier-league',
     'UCL':      'https://flipseer.com/ucl',
     'Ghana PL': 'https://flipseer.com/ghana-premier-league',
+    'FA Cup':   'https://flipseer.com/fa-cup',
   };
 
   const jsonLd: any = {
@@ -192,7 +186,7 @@ export default async function MatchPage({ params }: Props) {
           'endDate': startDate,
         }),
         'eventStatus': eventStatus,
-        'eventAttendanceMode': 'https://schema.org/OnlineEventAttendanceMode',
+        'eventAttendanceMode': 'https://schema.org/OfflineEventAttendanceMode',
         'sport': 'Football',
         'image': [
           match.home_team_logo || 'https://flipseer.com/og-image.png',
@@ -215,17 +209,6 @@ export default async function MatchPage({ params }: Props) {
           { '@type': 'SportsTeam', 'name': home, ...(match.home_team_logo && { 'image': match.home_team_logo }) },
           { '@type': 'SportsTeam', 'name': away, ...(match.away_team_logo && { 'image': match.away_team_logo }) },
         ],
-        'offers': {
-          '@type': 'Offer',
-          'name': 'Free Prediction',
-          'price': '0',
-          'priceCurrency': 'USD',
-          'availability': isCompleted
-            ? 'https://schema.org/SoldOut'
-            : 'https://schema.org/InStock',
-          'url': `https://flipseer.com/matches/${slug}`,
-          'validFrom': meta.seasonStart,
-        },
         'homeTeam': {
           '@type': 'SportsTeam',
           'name': home,
@@ -236,7 +219,7 @@ export default async function MatchPage({ params }: Props) {
           'name': away,
           ...(match.away_team_logo && { 'logo': match.away_team_logo }),
         },
-                'superEvent': {
+        'superEvent': {
           '@type': 'SportsEvent',
           '@id': `${tournamentUrls[competition] || 'https://flipseer.com'}#tournament`,
           'name': competition,
@@ -249,7 +232,8 @@ export default async function MatchPage({ params }: Props) {
             'name': meta.country,
             'address': { '@type': 'PostalAddress', 'addressCountry': meta.country },
           },
-        },      },
+        },
+      },
       {
         '@type': 'DataFeed',
         '@id': `https://flipseer.com/matches/${slug}#predictions`,
