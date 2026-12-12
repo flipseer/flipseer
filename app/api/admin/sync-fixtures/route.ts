@@ -5,15 +5,14 @@ export const runtime = 'nodejs'
 export const maxDuration = 60
 
 export async function GET(req: NextRequest) {
-  // Auth
+  // Auth: secret only. Do NOT trust user-agent or x-vercel-* headers (spoofable).
+  // Vercel cron sends "Authorization: Bearer <CRON_SECRET>" automatically when CRON_SECRET is set.
   const cronSecret = req.nextUrl.searchParams.get('secret')
   const authHeader = req.headers.get('authorization')
-  const isVercelCron = req.headers.get('x-vercel-cron-signature') !== null
-    || req.headers.get('user-agent')?.includes('vercel')
-  const isManual = cronSecret === process.env.CRON_SECRET
-    || authHeader === `Bearer ${process.env.CRON_SECRET}`
+  const expected = process.env.CRON_SECRET
+  const isAuthorized = !!expected && (cronSecret === expected || authHeader === `Bearer ${expected}`)
 
-  if (!isVercelCron && !isManual) {
+  if (!isAuthorized) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
@@ -21,6 +20,17 @@ export async function GET(req: NextRequest) {
   const leagueId = req.nextUrl.searchParams.get('league') || '1'
   const season = req.nextUrl.searchParams.get('season') || '2026'
   const competition = req.nextUrl.searchParams.get('competition') || 'World Cup 2026'
+
+  // Safety: the caller must say which country the league belongs to ("World" for UCL).
+  // Prevents importing another country's fixtures under the wrong competition (e.g. South African
+  // matches filed as Ghana PL because of a wrong league id).
+  const expectedCountry = req.nextUrl.searchParams.get('country')
+  if (!expectedCountry) {
+    return NextResponse.json(
+      { error: 'Missing required param: country (e.g. country=Ghana, country=India, country=World)' },
+      { status: 400 }
+    )
+  }
 
   const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -50,6 +60,20 @@ export async function GET(req: NextRequest) {
 
     if (fixtures.length === 0) {
       return NextResponse.json({ ok: true, log, inserted: 0, updated: 0 })
+    }
+
+    // Safety: refuse to import if the API's league country doesn't match what the caller expects.
+    const apiCountry = String(fixtures[0]?.league?.country || '')
+    const apiLeagueName = String(fixtures[0]?.league?.name || '')
+    if (apiCountry.toLowerCase() !== expectedCountry.toLowerCase()) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: `Country mismatch: expected "${expectedCountry}" but league ${leagueId} is "${apiLeagueName}" (${apiCountry}). Nothing was imported.`,
+          log,
+        },
+        { status: 422 }
+      )
     }
 
     // Get existing matches for this competition
@@ -153,6 +177,7 @@ export async function GET(req: NextRequest) {
             league: leagueName,
             competition: competition,
             season: season,
+            round: round,
             home_score: dbStatus === 'completed' ? (f.goals?.home ?? null) : null,
             away_score: dbStatus === 'completed' ? (f.goals?.away ?? null) : null,
             winner: dbStatus === 'completed'
