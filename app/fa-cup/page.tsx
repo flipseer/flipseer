@@ -96,7 +96,7 @@ export default async function FACupPage() {
           The world's oldest club cup. Predict every tie from the Third Round to the Final — giant-killings included. Your record carries over from EPL.
         </p>
         <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap' }}>
-          <a href="/predict" style={{ backgroundColor: '#DC2626', color: 'white', padding: '12px 28px', borderRadius: '10px', textDecoration: 'none', fontSize: '14px', fontWeight: 700 }}>
+          <a href="/predict?league=fa-cup" style={{ backgroundColor: '#DC2626', color: 'white', padding: '12px 28px', borderRadius: '10px', textDecoration: 'none', fontSize: '14px', fontWeight: 700 }}>
             🏆 Predict FA Cup Free →
           </a>
           <a href="/groups" style={{ backgroundColor: 'transparent', color: '#9CA3AF', border: '1px solid #4B1D1D', padding: '12px 28px', borderRadius: '10px', textDecoration: 'none', fontSize: '14px' }}>
@@ -114,7 +114,7 @@ export default async function FACupPage() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px' }}>
               {upcoming.map((match: any) => (
                 <a key={match.id}
-                  href={match.slug ? `/matches/${match.slug}` : '/predict'}
+                  href={match.slug ? `/matches/${match.slug}` : '/predict?league=fa-cup'}
                   style={{ backgroundColor: '#0D2B14', border: '1px solid #4B1D1D', borderRadius: '10px', padding: '12px 16px', display: 'flex', alignItems: 'center', gap: '12px', textDecoration: 'none' }}>
                   <div style={{ flex: 1 }}>
                     <div style={{ fontSize: '13px', fontWeight: 'bold', color: 'white', marginBottom: '2px' }}>
@@ -129,14 +129,14 @@ export default async function FACupPage() {
               ))}
             </div>
             <div style={{ textAlign: 'center' }}>
-              <a href="/predict" style={{ fontSize: '13px', color: '#DC2626', fontWeight: 'bold', textDecoration: 'none' }}>View all open fixtures →</a>
+              <a href="/predict?league=fa-cup" style={{ fontSize: '13px', color: '#DC2626', fontWeight: 'bold', textDecoration: 'none' }}>View all open fixtures →</a>
             </div>
           </div>
         ) : (
           <div style={{ marginBottom: '32px', backgroundColor: '#0D2B14', border: '1px solid #4B1D1D', borderRadius: '10px', padding: '20px', textAlign: 'center' }}>
             <p style={{ fontSize: '11px', color: '#DC2626', fontWeight: 'bold', letterSpacing: '3px', margin: '0 0 8px 0' }}>UPCOMING FA CUP FIXTURES</p>
             <p style={{ color: '#9CA3AF', fontSize: '14px', margin: '0 0 12px 0' }}>The next matchday isn't open for predictions yet. Check back soon, or predict other competitions now.</p>
-            <a href="/predict" style={{ fontSize: '13px', color: '#DC2626', fontWeight: 'bold', textDecoration: 'none' }}>See open matches →</a>
+            <a href="/predict?league=fa-cup" style={{ fontSize: '13px', color: '#DC2626', fontWeight: 'bold', textDecoration: 'none' }}>See open matches →</a>
           </div>
         )}
 
@@ -177,7 +177,7 @@ export default async function FACupPage() {
           <p style={{ color: '#9CA3AF', fontSize: '14px', lineHeight: 1.7, marginBottom: '24px' }}>
             Every correct call in the FA Cup builds on your EPL record. One profile. Every competition. Forever.
           </p>
-          <a href="/predict" style={{ display: 'inline-block', backgroundColor: '#DC2626', color: 'white', padding: '14px 36px', borderRadius: '10px', textDecoration: 'none', fontSize: '15px', fontWeight: 'bold', boxShadow: '0 0 24px rgba(220,38,38,0.3)' }}>
+          <a href="/predict?league=fa-cup" style={{ display: 'inline-block', backgroundColor: '#DC2626', color: 'white', padding: '14px 36px', borderRadius: '10px', textDecoration: 'none', fontSize: '15px', fontWeight: 'bold', boxShadow: '0 0 24px rgba(220,38,38,0.3)' }}>
             🏆 Predict FA Cup Free →
           </a>
           <p style={{ fontSize: '11px', color: '#6B7280', marginTop: '10px' }}>Free forever · No betting · No card required</p>
