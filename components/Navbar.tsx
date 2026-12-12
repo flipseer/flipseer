@@ -9,7 +9,8 @@ const supabase = createClient();
 
 const LEAGUES = [
   { href: '/premier-league', label: '🏴󠁧󠁢󠁥󠁮󠁧󠁿 EPL 2026/27',                   badge: 'LIVE',  badgeColor: '#8B5CF6' },
-  { href: '/ucl',            label: '⭐ UCL 2026/27',                      badge: 'OCT 13', badgeColor: '#A78BFA' },
+  { href: '/ucl',            label: '⭐ UCL 2026/27',                      badge: 'LIVE',   badgeColor: '#A78BFA' },
+  { href: '/fa-cup',         label: '🏆 FA Cup 2026/27',                   badge: 'JAN 9',  badgeColor: '#DC2626' },
   { href: '/ghana-premier-league', label: '🇬🇭 Ghana PL 2026/27',          badge: 'LIVE',  badgeColor: '#F59E0B' },
   { href: '/indonesia',      label: '🇮🇩 Liga 1 2026/27',                  badge: 'LIVE',  badgeColor: '#CE1126' },
   { href: '/indian-super-league', label: '🇮🇳 ISL 2026/27',                badge: 'LIVE',  badgeColor: '#FF6B35' },
