@@ -43,6 +43,7 @@ function LeagueView({ league, userId, onBack, onLeave }: {
   const [loading, setLoading] = useState(true);
   const [inviteCopied, setInviteCopied] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [actionError, setActionError] = useState('');
 
   const inviteUrl = `https://flipseer.com/leagues?join=${league.code}`;
   const inviteText = `Join my private Flipseer league "${league.name}"!\n\nUse code: ${league.code}\nOr join directly: ${inviteUrl}\n\nFree. No betting. Pure football. #Flipseer`;
@@ -64,17 +65,29 @@ function LeagueView({ league, userId, onBack, onLeave }: {
   const handleLeave = async () => {
     if (!confirm(`Leave "${league.name}"?`)) return;
     setLeaving(true);
-    await supabase
+    setActionError('');
+    const { data, error } = await supabase
       .from('private_league_members')
       .delete()
       .eq('league_id', league.id)
-      .eq('user_id', userId);
+      .eq('user_id', userId)
+      .select();
+    if (error || !data || data.length === 0) {
+      setActionError('Could not leave the league. Try again.');
+      setLeaving(false);
+      return;
+    }
     onLeave();
   };
 
   const handleDelete = async () => {
     if (!confirm(`Delete "${league.name}" for everyone?`)) return;
-    await supabase.from('private_leagues').delete().eq('id', league.id);
+    setActionError('');
+    const { data, error } = await supabase.from('private_leagues').delete().eq('id', league.id).select();
+    if (error || !data || data.length === 0) {
+      setActionError('Could not delete the league. Try again.');
+      return;
+    }
     onLeave();
   };
 
@@ -125,7 +138,6 @@ function LeagueView({ league, userId, onBack, onLeave }: {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             {members.map((m, i) => {
               const flag = COUNTRY_FLAGS[m.country || ''] || '🌍';
-              const accuracy = null; // correct_predictions not in profiles — remove or add column if needed
               const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : null;
               return (
                 <div key={m.user_id} style={{
@@ -154,6 +166,11 @@ function LeagueView({ league, userId, onBack, onLeave }: {
         )}
       </div>
 
+      {actionError && (
+        <div style={{ backgroundColor: 'rgba(239,68,68,0.1)', border: '1px solid #EF4444', borderRadius: '8px', padding: '10px 14px', marginBottom: '12px', fontSize: '13px', color: '#EF4444' }}>
+          {actionError}
+        </div>
+      )}
       {/* Leave / Delete */}
       <div style={{ display: 'flex', gap: '8px' }}>
         {isOwner ? (
@@ -189,6 +206,7 @@ export default function LeaguesPage() {
   const [joinCode, setJoinCode] = useState('');
   const [joining, setJoining] = useState(false);
   const [joinError, setJoinError] = useState('');
+  const [pendingCode, setPendingCode] = useState('');
 
   const loadLeagues = useCallback(async (uid: string) => {
     // Get leagues user is a member of
@@ -209,13 +227,11 @@ export default function LeaguesPage() {
     // Get member counts
     if (leagues) {
       const counts: Record<string, number> = {};
-      for (const id of ids) {
-        const { count } = await supabase
-          .from('private_league_members')
-          .select('*', { count: 'exact', head: true })
-          .eq('league_id', id);
-        counts[id] = count || 0;
-      }
+      const { data: allMembers } = await supabase
+        .from('private_league_members')
+        .select('league_id')
+        .in('league_id', ids);
+      (allMembers || []).forEach((r: any) => { counts[r.league_id] = (counts[r.league_id] || 0) + 1; });
       setMyLeagues(leagues.map(l => ({ ...l, member_count: counts[l.id] || 0 })));
     }
     setLoading(false);
@@ -223,19 +239,24 @@ export default function LeaguesPage() {
 
   useEffect(() => {
     const init = async () => {
+      // Invite code from ?join= (or saved earlier, before the person signed in)
+      const params = new URLSearchParams(window.location.search);
+      let invite = (params.get('join') || '').toUpperCase().slice(0, 6);
+      try {
+        if (invite) localStorage.setItem('flipseer_pending_league', invite);
+        else invite = localStorage.getItem('flipseer_pending_league') || '';
+      } catch {}
+
       const { data: { session } } = await supabase.auth.getSession();
       setAuthChecked(true);
-      if (!session) { setLoading(false); return; }
+      if (!session) { setPendingCode(invite); setLoading(false); return; }
       setUser(session.user);
 
-      // Check for ?join= in URL
-      const params = new URLSearchParams(window.location.search);
-      const autoJoin = params.get('join');
-      if (autoJoin) {
-        setJoinCode(autoJoin.toUpperCase());
+      if (invite) {
+        setJoinCode(invite);
         setScreen('join');
-        window.history.replaceState({}, '', window.location.pathname);
       }
+      if (params.get('join')) window.history.replaceState({}, '', window.location.pathname);
 
       await loadLeagues(session.user.id);
     };
@@ -248,17 +269,28 @@ export default function LeaguesPage() {
     setCreating(true);
     setCreateError('');
 
-    const code = generateCode();
-    const { data, error } = await supabase
-      .from('private_leagues')
-      .insert({ name: createName.trim(), code, competition: createComp || null, created_by: user.id })
-      .select()
-      .single();
+    let data: any = null;
+    let error: any = null;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const res = await supabase
+        .from('private_leagues')
+        .insert({ name: createName.trim(), code: generateCode(), competition: createComp || null, created_by: user.id })
+        .select()
+        .single();
+      data = res.data; error = res.error;
+      if (!error || error.code !== '23505') break; // retry only on duplicate code
+    }
 
     if (error || !data) { setCreateError('Failed to create. Try again.'); setCreating(false); return; }
 
-    // Auto-join as creator
-    await supabase.from('private_league_members').insert({ league_id: data.id, user_id: user.id });
+    // Auto-join as creator; undo the league if that fails
+    const { error: memberErr } = await supabase.from('private_league_members').insert({ league_id: data.id, user_id: user.id });
+    if (memberErr) {
+      await supabase.from('private_leagues').delete().eq('id', data.id);
+      setCreateError('Failed to create. Try again.');
+      setCreating(false);
+      return;
+    }
 
     setCreateName('');
     setCreateComp('');
@@ -294,6 +326,7 @@ export default function LeaguesPage() {
 
     setJoinCode('');
     setJoining(false);
+    try { localStorage.removeItem('flipseer_pending_league'); } catch {}
     await loadLeagues(user.id);
     setActiveLeague(league);
     setScreen('list');
@@ -309,6 +342,11 @@ export default function LeaguesPage() {
           <p style={{ color: '#6B7280', fontSize: '14px', marginBottom: '24px', lineHeight: '1.6' }}>
             Compete with friends in a private league. Create one, share the code, and see who calls it best.
           </p>
+          {pendingCode && (
+            <p style={{ color: '#2E9E5E', fontSize: '14px', fontWeight: 'bold', marginBottom: '20px' }}>
+              You have been invited to a league (code {pendingCode}). Sign in, then open Leagues to join.
+            </p>
+          )}
           <a href="/auth" style={{ display: 'inline-block', backgroundColor: '#2E9E5E', color: 'white', padding: '14px 32px', borderRadius: '10px', textDecoration: 'none', fontSize: '15px', fontWeight: 'bold' }}>
             Sign in free →
           </a>
@@ -393,6 +431,7 @@ export default function LeaguesPage() {
                       <option value="">All competitions</option>
                       <option value="EPL 2026/27">EPL</option>
                       <option value="UCL 2026/27">UCL</option>
+                      <option value="FA Cup 2026/27">FA Cup</option>
                       <option value="Liga 1 2026/27">Liga 1</option>
                       <option value="Ghana PL 2026/27">Ghana PL</option>
                       <option value="ISL 2026/27">ISL</option>
