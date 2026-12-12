@@ -79,10 +79,10 @@ const nextConfig = {
         destination: '/asian-cup-2027',
         permanent: true,
       },
-      // Indonesian Super League → canonical /indian-super-league
+      // Indonesian Super League → nations hub (TODO: point to the Indonesian league page once it exists)
       {
         source: '/indonesian-super-league',
-        destination: '/indian-super-league',
+        destination: '/nations',
         permanent: true,
       },
       // NPFL short slug → canonical /nigeria-premier-league
@@ -182,11 +182,6 @@ const nextConfig = {
         permanent: true,
       },
       {
-        source: '/matches/france-vs-morocco',
-        destination: '/predict',
-        permanent: true,
-      },
-      {
         source: '/groups',
         destination: '/leaderboard',
         permanent: true,
@@ -194,7 +189,7 @@ const nextConfig = {
 
       { source: '/track-record', destination: '/leaderboard', permanent: true },
     ]
-      },
+  },
 }
 module.exports = withSentryConfig(nextConfig, {
   org: 'flipseer',
