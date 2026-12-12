@@ -2,19 +2,28 @@ import type { Metadata } from 'next'
 import { createClient } from '@supabase/supabase-js'
 
 export const metadata: Metadata = {
-  title: 'UCL 2026/27 Predictions | Champions League | Flipseer',
-  description: 'Predict every UEFA Champions League 2026/27 match. Build your permanent Football Reputation. Free forever. No betting.',
-  keywords: 'UCL predictions, Champions League 2026 predictions, football prediction UEFA',
+  title: 'Champions League Predictions 2026/27 | UCL Match Predictions | Flipseer',
+  description: 'Predict every Champions League 2026/27 match before kickoff. UCL predictions with a permanent Football Reputation. Free forever. No betting.',
+  keywords: 'champions league predictions, UCL predictions 2026, champions league match predictions, football prediction UEFA',
   alternates: { canonical: 'https://flipseer.com/ucl' },
   openGraph: {
-    title: 'UCL 2026/27 Predictions | Flipseer',
-    description: 'Predict every UCL match. Build your permanent Football Reputation.',
+    title: 'Champions League Predictions 2026/27 | Flipseer',
+    description: 'Predict every UCL match before kickoff. Build your permanent Football Reputation.',
     url: 'https://flipseer.com/ucl',
     images: [{ url: 'https://flipseer.com/og-image.png', width: 1200, height: 630 }],
   },
 }
 
 export const dynamic = 'force-dynamic'
+
+// A match stays in "upcoming" until this long after kickoff (covers live games).
+// Anything older whose status never flipped to 'completed' is treated as stale and hidden.
+const STALE_AFTER_MS = 3 * 60 * 60 * 1000
+
+function kickoffMs(kickoff: string) {
+  const utc = kickoff.endsWith('Z') ? kickoff : kickoff.replace(' ', 'T') + 'Z'
+  return new Date(utc).getTime()
+}
 
 async function getMatches() {
   try {
@@ -29,7 +38,8 @@ async function getMatches() {
         .eq('competition', 'UCL 2026/27')
         .in('status', ['upcoming', 'live'])
         .order('kickoff', { ascending: true })
-        .limit(10),
+        // Fetch extra: stale rows (never marked completed) are filtered out below
+        .limit(60),
       supabase
         .from('matches')
         .select('id, home_team, away_team, kickoff, slug, home_score, away_score, round')
@@ -39,7 +49,16 @@ async function getMatches() {
         .order('kickoff', { ascending: false })
         .limit(20),
     ])
-    return { upcoming: upcoming.data || [], recent: recent.data || [] }
+
+    const cutoff = Date.now() - STALE_AFTER_MS
+    const upcomingFresh = (upcoming.data || [])
+      .filter((m: any) => {
+        const t = kickoffMs(m.kickoff)
+        return isNaN(t) ? true : t >= cutoff
+      })
+      .slice(0, 10)
+
+    return { upcoming: upcomingFresh, recent: recent.data || [] }
   } catch { return { upcoming: [], recent: [] } }
 }
 
@@ -89,7 +108,7 @@ export default async function UCLPage() {
       <div style={{ maxWidth: '800px', margin: '0 auto', padding: '32px 20px 0' }}>
 
         {/* UPCOMING MATCHES */}
-        {upcoming.length > 0 && (
+        {upcoming.length > 0 ? (
           <div style={{ marginBottom: '32px' }}>
             <p style={{ fontSize: '11px', color: '#8B5CF6', fontWeight: 'bold', letterSpacing: '3px', marginBottom: '16px' }}>UPCOMING UCL FIXTURES</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px' }}>
@@ -112,6 +131,12 @@ export default async function UCLPage() {
             <div style={{ textAlign: 'center' }}>
               <a href="/predict" style={{ fontSize: '13px', color: '#8B5CF6', fontWeight: 'bold', textDecoration: 'none' }}>View all UCL fixtures →</a>
             </div>
+          </div>
+        ) : (
+          <div style={{ marginBottom: '32px', backgroundColor: '#0D2B14', border: '1px solid #2D1B69', borderRadius: '10px', padding: '20px', textAlign: 'center' }}>
+            <p style={{ fontSize: '11px', color: '#8B5CF6', fontWeight: 'bold', letterSpacing: '3px', margin: '0 0 8px 0' }}>UPCOMING UCL FIXTURES</p>
+            <p style={{ color: '#9CA3AF', fontSize: '14px', margin: '0 0 12px 0' }}>The next matchday isn't open for predictions yet. Check back soon, or predict other competitions now.</p>
+            <a href="/predict" style={{ fontSize: '13px', color: '#8B5CF6', fontWeight: 'bold', textDecoration: 'none' }}>See open matches →</a>
           </div>
         )}
 
@@ -174,7 +199,7 @@ export default async function UCLPage() {
           </div>
         </div>
 
-        {/* INTERNAL LINKS — fixed: /isl → /indian-super-league, /leaderboard/ghana-pl → /ghana-premier-league */}
+        {/* INTERNAL LINKS */}
         <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap' }}>
           {[
             { href: '/premier-league', label: '🏴󠁧󠁢󠁥󠁮󠁧󠁿 Premier League' },
