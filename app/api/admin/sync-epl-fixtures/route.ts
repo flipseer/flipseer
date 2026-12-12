@@ -9,8 +9,12 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 export async function GET(request: NextRequest) {
+  // Accept the secret as ?secret=... (manual runs) OR as "Authorization: Bearer ..." (Vercel cron)
   const secret = request.nextUrl.searchParams.get('secret')
-  if (secret !== process.env.CRON_SECRET) {
+  const authHeader = request.headers.get('authorization')
+  const expected = process.env.CRON_SECRET
+  const isAuthorized = !!expected && (secret === expected || authHeader === `Bearer ${expected}`)
+  if (!isAuthorized) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
@@ -24,6 +28,7 @@ export async function GET(request: NextRequest) {
 
   const log: string[] = []
   let inserted = 0
+  let updated = 0
   let skipped = 0
   let errors = 0
 
@@ -84,11 +89,28 @@ export async function GET(request: NextRequest) {
         // Check if already exists
         const { data: existing } = await supabase
           .from('matches')
-          .select('id')
+          .select('id, kickoff, status')
           .eq('api_id', apiId)
           .single()
 
         if (existing) {
+          // Keep kickoff times in sync (TV moves / reschedules) for matches that haven't started
+          if (existing.status === 'upcoming' && existing.kickoff) {
+            const k = String(existing.kickoff)
+            const dbMs = /Z$|[+-]\d\d:\d\d$/.test(k) ? Date.parse(k) : Date.parse(k.replace(' ', 'T') + 'Z')
+            const apiMs = Date.parse(kickoff)
+            if (!isNaN(dbMs) && !isNaN(apiMs) && Math.abs(dbMs - apiMs) >= 60_000) {
+              const { error: upErr } = await supabase.from('matches').update({ kickoff }).eq('id', existing.id)
+              if (upErr) {
+                log.push(`ERROR updating kickoff ${homeTeam} vs ${awayTeam}: ${upErr.message}`)
+                errors++
+              } else {
+                updated++
+                log.push(`Kickoff updated: ${homeTeam} vs ${awayTeam}`)
+              }
+              continue
+            }
+          }
           skipped++
           continue
         }
@@ -122,7 +144,7 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    log.push(`Done: ${inserted} inserted, ${skipped} skipped, ${errors} errors`)
+    log.push(`Done: ${inserted} inserted, ${updated} kickoff-updated, ${skipped} skipped, ${errors} errors`)
 
     // Verify total EPL matches in DB
     const { count } = await supabase
@@ -132,7 +154,7 @@ export async function GET(request: NextRequest) {
 
     log.push(`Total EPL matches in DB: ${count}`)
 
-    return NextResponse.json({ ok: true, inserted, skipped, errors, log })
+    return NextResponse.json({ ok: true, inserted, updated, skipped, errors, log })
 
   } catch (err: any) {
     return NextResponse.json({ ok: false, error: err.message, log }, { status: 500 })
