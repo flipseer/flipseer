@@ -9,6 +9,7 @@ const supabase = createClient();
 const COMPETITIONS = [
   'EPL 2026/27',
   'UCL 2026/27',
+  'FA Cup 2026/27',
   'Liga 1 2026/27',
   'Ghana PL 2026/27',
   'ISL 2026/27',
@@ -18,6 +19,7 @@ const COMPETITIONS = [
 const COMP_FLAG: Record<string, string> = {
   'EPL 2026/27':      '🏴󠁧󠁢󠁥󠁮󠁧󠁿',
   'UCL 2026/27':      '⭐',
+  'FA Cup 2026/27':   '🏆',
   'Liga 1 2026/27':   '🇮🇩',
   'Ghana PL 2026/27': '🇬🇭',
   'ISL 2026/27':      '🇮🇳',
@@ -27,6 +29,7 @@ const COMP_FLAG: Record<string, string> = {
 const COMP_COLOR: Record<string, string> = {
   'EPL 2026/27':      '#8B5CF6',
   'UCL 2026/27':      '#A78BFA',
+  'FA Cup 2026/27':   '#DC2626',
   'Liga 1 2026/27':   '#CE1126',
   'Ghana PL 2026/27': '#F59E0B',
   'ISL 2026/27':      '#FF6B35',
@@ -61,16 +64,22 @@ function GroupsPageInner() {
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [joinError, setJoinError] = useState('');
   const [joinSuccess, setJoinSuccess] = useState('');
+  const [createError, setCreateError] = useState('');
 
   // Create form state
   const [groupName, setGroupName] = useState('');
-  const [groupComp, setGroupComp] = useState('Ghana PL 2026/27');
+  const [groupComp, setGroupComp] = useState('EPL 2026/27');
   const [groupDesc, setGroupDesc] = useState('');
 
   useEffect(() => {
     const init = async () => {
       const { data: { session } } = await supabase.auth.getSession();
-      if (!session) { router.push('/auth?next=/groups'); return; }
+      if (!session) {
+        const j = searchParams.get('join');
+        const back = '/groups' + (j ? '?join=' + encodeURIComponent(j) : '');
+        router.push('/auth?next=' + encodeURIComponent(back));
+        return;
+      }
       setUser(session.user);
       await loadGroups(session.user.id);
 
@@ -78,6 +87,7 @@ function GroupsPageInner() {
       const joinCode = searchParams.get('join');
       if (joinCode) {
         await handleJoinByCode(joinCode.toUpperCase(), session.user.id);
+        window.history.replaceState({}, '', '/groups');
       }
     };
     init();
@@ -131,12 +141,14 @@ function GroupsPageInner() {
       .single();
 
     if (!existing) {
-      await supabase.from('group_members').insert({
+      const { error: joinErr } = await supabase.from('group_members').insert({
         group_id: group.id,
         user_id: userId,
         joined_via_invite: true,
       });
+      if (joinErr && joinErr.code !== '23505') { setJoinError('Could not join this league. Try again.'); return; }
     }
+    setJoinError('');
 
     const flag = COMP_FLAG[group.competition] || '⚽';
     setJoinSuccess(`${flag} Joined "${group.name}"!`);
@@ -148,30 +160,46 @@ function GroupsPageInner() {
     if (!groupName.trim() || !user) return;
     setCreating(true);
 
-    const code = generateCode();
-    const { data: newGroup, error } = await supabase
-      .from('groups')
-      .insert({
-        name: groupName.trim(),
-        competition: groupComp,
-        description: groupDesc.trim() || null,
-        invite_code: code,
-        created_by: user.id,
-      })
-      .select('id')
-      .single();
-
-    if (!error && newGroup) {
-      await supabase.from('group_members').insert({
-        group_id: newGroup.id,
-        user_id: user.id,
-      });
-      await loadGroups(user.id);
+    setCreateError('');
+    let newGroup: any = null;
+    let error: any = null;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const res = await supabase
+        .from('groups')
+        .insert({
+          name: groupName.trim(),
+          competition: groupComp,
+          description: groupDesc.trim() || null,
+          invite_code: generateCode(),
+          created_by: user.id,
+        })
+        .select('id')
+        .single();
+      newGroup = res.data; error = res.error;
+      if (!error || error.code !== '23505') break; // retry only on duplicate code
     }
+
+    if (error || !newGroup) {
+      setCreateError('Could not create the league. Try again.');
+      setCreating(false);
+      return;
+    }
+
+    const { error: memberErr } = await supabase.from('group_members').insert({
+      group_id: newGroup.id,
+      user_id: user.id,
+    });
+    if (memberErr) {
+      await supabase.from('groups').delete().eq('id', newGroup.id);
+      setCreateError('Could not create the league. Try again.');
+      setCreating(false);
+      return;
+    }
+    await loadGroups(user.id);
 
     setGroupName('');
     setGroupDesc('');
-    setGroupComp('Ghana PL 2026/27');
+    setGroupComp('EPL 2026/27');
     setShowCreate(false);
     setCreating(false);
   };
@@ -181,7 +209,8 @@ function GroupsPageInner() {
     try {
       await navigator.clipboard.writeText(link);
     } catch {
-      // fallback: select text
+      window.prompt('Copy this invite link:', link);
+      return;
     }
     setCopiedCode(code);
     setTimeout(() => setCopiedCode(null), 2500);
@@ -552,6 +581,11 @@ function GroupsPageInner() {
               />
             </div>
 
+            {createError && (
+              <div style={{ backgroundColor: '#2B0D0D', border: '1px solid #9E2E2E', borderRadius: 8, padding: '10px 14px', marginBottom: 12, fontSize: 13, color: '#F87171' }}>
+                {createError}
+              </div>
+            )}
             <button
               onClick={handleCreate}
               disabled={!groupName.trim() || creating}
