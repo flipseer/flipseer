@@ -9,8 +9,20 @@
       "schedule": "5 * * * *"
     },
     {
-      "path": "/api/admin/sync-fixtures",
+      "path": "/api/admin/sync-fixtures?league=2&season=2026&country=World&competition=UCL%202026%2F27",
       "schedule": "0 6 * * 1"
+    },
+    {
+      "path": "/api/admin/sync-fixtures?league=323&season=2026&country=India&competition=ISL%202026%2F27",
+      "schedule": "10 6 * * 1"
+    },
+    {
+      "path": "/api/admin/sync-fixtures?league=274&season=2026&country=Indonesia&competition=Liga%201%202026%2F27",
+      "schedule": "20 6 * * 1"
+    },
+    {
+      "path": "/api/admin/sync-fixtures?league=570&season=2026&country=Ghana&competition=Ghana%20PL%202026%2F27",
+      "schedule": "30 6 * * 1"
     },
     {
       "path": "/api/admin/sync-epl-fixtures",
