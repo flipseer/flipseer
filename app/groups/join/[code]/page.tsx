@@ -9,6 +9,7 @@ const supabase = createClient();
 const COMP_FLAG: Record<string, string> = {
   'EPL 2026/27':      '🏴󠁧󠁢󠁥󠁮󠁧󠁿',
   'UCL 2026/27':      '⭐',
+  'FA Cup 2026/27':   '🏆',
   'Liga 1 2026/27':   '🇮🇩',
   'Ghana PL 2026/27': '🇬🇭',
   'ISL 2026/27':      '🇮🇳',
@@ -18,6 +19,7 @@ const COMP_FLAG: Record<string, string> = {
 const COMP_COLOR: Record<string, string> = {
   'EPL 2026/27':      '#8B5CF6',
   'UCL 2026/27':      '#A78BFA',
+  'FA Cup 2026/27':   '#DC2626',
   'Liga 1 2026/27':   '#CE1126',
   'Ghana PL 2026/27': '#F59E0B',
   'ISL 2026/27':      '#FF6B35',
@@ -28,6 +30,8 @@ export default function JoinPage() {
   const params = useParams();
   const router = useRouter();
   const code = (params?.code as string)?.toUpperCase() || '';
+  const authEnc = encodeURIComponent('/groups/join/' + code);
+  const authUrl = '/auth?next=' + authEnc + '&redirect=' + authEnc;
 
   const [group, setGroup] = useState<any>(null);
   const [memberCount, setMemberCount] = useState(0);
@@ -35,6 +39,8 @@ export default function JoinPage() {
   const [loading, setLoading] = useState(true);
   const [joining, setJoining] = useState(false);
   const [joined, setJoined] = useState(false);
+  const [invalid, setInvalid] = useState(false);
+  const [joinErr, setJoinErr] = useState('');
 
   useEffect(() => {
     const load = async () => {
@@ -43,7 +49,7 @@ export default function JoinPage() {
         supabase.auth.getSession(),
       ]);
 
-      if (!groupData) { router.replace('/groups'); return; }
+      if (!groupData) { setInvalid(true); setLoading(false); return; }
 
       const { count } = await supabase
         .from('group_members')
@@ -60,12 +66,12 @@ export default function JoinPage() {
 
   const handleJoin = async () => {
     if (!isLoggedIn) {
-      router.push(`/auth?next=/groups/join/${code}`);
+      router.push(authUrl);
       return;
     }
     setJoining(true);
     const { data: { session } } = await supabase.auth.getSession();
-    if (!session) { router.push(`/auth?next=/groups/join/${code}`); return; }
+    if (!session) { setJoining(false); router.push(authUrl); return; }
 
     const { data: existing } = await supabase
       .from('group_members')
@@ -75,11 +81,12 @@ export default function JoinPage() {
       .single();
 
     if (!existing) {
-      await supabase.from('group_members').insert({
+      const { error: insErr } = await supabase.from('group_members').insert({
         group_id: group.id,
         user_id: session.user.id,
         joined_via_invite: true,
       });
+      if (insErr && insErr.code !== '23505') { setJoinErr('Could not join. Try again.'); setJoining(false); return; }
     }
     setJoined(true);
     setJoining(false);
@@ -95,7 +102,16 @@ export default function JoinPage() {
     </main>
   );
 
-  if (!group) return null;
+  if (invalid || !group) return (
+    <main style={{ backgroundColor: '#080F09', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+      <div style={{ textAlign: 'center', color: '#9CA3AF', fontFamily: 'Arial, sans-serif', maxWidth: 360 }}>
+        <div style={{ fontSize: 48, marginBottom: 12 }}>🔍</div>
+        <p style={{ fontSize: 16, fontWeight: 700, color: 'white', margin: '0 0 8px' }}>Invite not found</p>
+        <p style={{ fontSize: 13, margin: '0 0 20px' }}>This invite link is invalid or the league was deleted. Ask your friend for a new link.</p>
+        <Link href="/groups" style={{ color: '#2E9E5E', fontWeight: 700, textDecoration: 'none', fontSize: 14 }}>Go to my leagues →</Link>
+      </div>
+    </main>
+  );
 
   const flag = COMP_FLAG[group.competition] || '⚽';
   const color = COMP_COLOR[group.competition] || '#2E9E5E';
@@ -165,6 +181,9 @@ export default function JoinPage() {
           </div>
         ) : (
           <>
+            {joinErr && (
+              <p style={{ textAlign: 'center', fontSize: 13, color: '#F87171', margin: '0 0 10px' }}>{joinErr}</p>
+            )}
             <button
               onClick={handleJoin}
               disabled={joining}
@@ -181,7 +200,7 @@ export default function JoinPage() {
             {!isLoggedIn && (
               <p style={{ textAlign: 'center', fontSize: 12, color: '#4B5563', margin: 0 }}>
                 Already have an account?{' '}
-                <Link href={`/auth?next=/groups/join/${code}`} style={{ color, fontWeight: 700, textDecoration: 'none' }}>
+                <Link href={authUrl} style={{ color, fontWeight: 700, textDecoration: 'none' }}>
                   Sign in
                 </Link>
               </p>
