@@ -40,18 +40,21 @@ const COMPETITION_TABS = [
   { key: 'all', label: 'All', icon: '&#x26BD;' },
   { key: 'EPL 2026/27', label: 'EPL', icon: '&#x1F3F4;' },
   { key: 'UCL 2026/27', label: 'UCL', icon: '&#x2B50;' },
+  { key: 'FA Cup 2026/27', label: 'FA Cup', icon: '&#x1F3C6;' },
   { key: 'Liga 1 2026/27', label: 'Liga 1', icon: '&#x1F1EE;&#x1F1E9;' },
+  { key: 'ISL 2026/27', label: 'ISL', icon: '&#x1F1EE;&#x1F1F3;' },
   { key: 'NPFL 2026/27', label: 'NPFL', icon: '&#x1F1F3;&#x1F1EC;' },
   { key: 'Ghana PL 2026/27', label: 'Ghana PL', icon: '&#x1F1EC;&#x1F1ED;' },
   { key: 'World Cup 2026 (Archive)', label: 'World Cup', icon: '&#x1F3C6;' },
 ];
 const UPCOMING_COMPETITIONS = [
   { name: 'EPL 2026/27', icon: '&#x1F3F4;', date: 'LIVE', color: '#8B5CF6' },
-  { name: 'UCL 2026/27', icon: '&#x2B50;', date: 'Oct 13', color: '#A78BFA' },
-  { name: 'Liga 1 2026/27', icon: '&#x1F1EE;&#x1F1E9;', date: 'Sep 4', color: '#EF4444' },
-  { name: 'Ghana PL 2026/27', icon: '&#x1F1EC;&#x1F1ED;', date: 'Sep 4', color: '#F59E0B' },
+  { name: 'UCL 2026/27', icon: '&#x2B50;', date: 'LIVE', color: '#A78BFA' },
+  { name: 'FA Cup 2026/27', icon: '&#x1F3C6;', date: 'Jan 2027', color: '#DC2626' },
+  { name: 'Liga 1 2026/27', icon: '&#x1F1EE;&#x1F1E9;', date: 'LIVE', color: '#EF4444' },
+  { name: 'Ghana PL 2026/27', icon: '&#x1F1EC;&#x1F1ED;', date: 'LIVE', color: '#F59E0B' },
   { name: 'NPFL 2026/27', icon: '&#x1F1F3;&#x1F1EC;', date: 'Jan 2027', color: '#2E9E5E' },
-  { name: 'ISL 2026/27', icon: '&#x1F1EE;&#x1F1F3;', date: 'Oct 10', color: '#F59E0B' },
+  { name: 'ISL 2026/27', icon: '&#x1F1EE;&#x1F1F3;', date: 'LIVE', color: '#F59E0B' },
 ];
 const BADGE_COLORS: { [key: string]: string } = {
   score_master: '#3B82F6',
@@ -64,6 +67,18 @@ const BADGE_COLORS: { [key: string]: string } = {
   founding_forecaster: '#F59E0B',
   epl_founding_forecaster: '#8B5CF6',
 };
+// Share-card label and hashtags per competition (was: EPL or "World Cup" for everything else)
+const COMP_SHARE: { [key: string]: { label: string; tags: string } } = {
+  'EPL 2026/27':      { label: 'Premier League 2026/27',       tags: '#PremierLeague #EPL #Flipseer' },
+  'UCL 2026/27':      { label: 'Champions League 2026/27',     tags: '#UCL #ChampionsLeague #Flipseer' },
+  'FA Cup 2026/27':   { label: 'FA Cup 2026/27',               tags: '#FACup #Flipseer' },
+  'Liga 1 2026/27':   { label: 'Liga 1 Indonesia 2026/27',     tags: '#Liga1 #Flipseer' },
+  'ISL 2026/27':      { label: 'Indian Super League 2026/27',  tags: '#ISL #IndianSuperLeague #Flipseer' },
+  'Ghana PL 2026/27': { label: 'Ghana Premier League 2026/27', tags: '#GhanaPL #Flipseer' },
+  'NPFL 2026/27':     { label: 'NPFL 2026/27',                 tags: '#NPFL #Flipseer' },
+  'World Cup 2026 (Archive)': { label: 'FIFA World Cup 2026',  tags: '#WorldCup2026 #Flipseer' },
+};
+
 // ── SHARE CARD MODAL ──
 function ShareCard({ prediction, matchName, username, onClose }: {
   prediction: any; matchName: string; username: string; onClose: () => void;
@@ -77,7 +92,9 @@ function ShareCard({ prediction, matchName, username, onClose }: {
   const won = prediction.points_earned > 0;
   const profileUrl = 'https://flipseer.com/u/' + username;
   const isEPL = (prediction.matches?.competition || '').includes('EPL');
-  const hashtag = isEPL ? '#PremierLeague #EPL2027 #Flipseer' : '#WorldCup2026 #Flipseer';
+  const compName = prediction.matches?.competition || '';
+  const shareMeta = COMP_SHARE[compName] || { label: compName || 'Football', tags: '#Flipseer' };
+  const hashtag = shareMeta.tags;
   const shareText = hasResult
     ? 'I predicted ' + outcomeLabel + ' in ' + matchName + ' with ' + prediction.confidence_pct + '% confidence - ' + (won ? 'earned +' + prediction.points_earned + ' pts!' : 'got it wrong this time') + '\n\nSee my full record: ' + profileUrl + '\n\n' + hashtag
     : 'I just predicted ' + outcomeLabel + ' in ' + matchName + ' with ' + prediction.confidence_pct + '% confidence!\n\nSee my record: ' + profileUrl + '\n\n' + hashtag;
@@ -90,7 +107,7 @@ function ShareCard({ prediction, matchName, username, onClose }: {
         <div style={{ background: isEPL ? 'linear-gradient(135deg, #4C1D95, #8B5CF6)' : 'linear-gradient(135deg, #1A7A4A, #2E9E5E)', padding: '16px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span style={{ fontSize: '16px', fontWeight: 'bold', color: 'white' }}>⚽ FLIPSEER</span>
           <span style={{ fontSize: '11px', color: 'rgba(255,255,255,0.8)', backgroundColor: 'rgba(0,0,0,0.2)', padding: '3px 10px', borderRadius: '999px' }}>
-            {isEPL ? 'Premier League 2026/27' : 'FIFA World Cup 2026'}
+            {shareMeta.label}
           </span>
         </div>
         <div style={{ padding: '24px' }}>
@@ -287,6 +304,7 @@ function TournamentBreakdown({ userId }: { userId: string }) {
     'World Cup 2026 (Archive)': '&#x1F3C6;',
     'EPL 2026/27': '&#x1F3F4;',
     'UCL 2026/27': '&#x2B50;',
+    'FA Cup 2026/27': '&#x1F3C6;',
     'ISL 2026/27': '&#x1F1EE;&#x1F1F3;',
     'NPFL 2026/27': '&#x1F1F3;&#x1F1EC;',
     'Ghana PL 2026/27': '&#x1F1EC;&#x1F1ED;',
@@ -295,6 +313,7 @@ function TournamentBreakdown({ userId }: { userId: string }) {
   const COLORS: { [key: string]: string } = {
     'EPL 2026/27': '#8B5CF6',
     'UCL 2026/27': '#A78BFA',
+    'FA Cup 2026/27': '#DC2626',
     'World Cup 2026 (Archive)': '#F59E0B',
     'ISL 2026/27': '#F59E0B',
     'NPFL 2026/27': '#2E9E5E',
@@ -494,7 +513,7 @@ export default function Profile() {
           const url = 'https://flipseer.com/u/' + (profile?.username || '');
           const text = 'My Football Reputation on Flipseer — ' + (profile?.total_points ?? 0) + ' REP · ' + (profile?.accuracy_pct ?? 0) + '% accuracy';
           if (typeof navigator !== 'undefined' && (navigator as any).share) {
-            (navigator as any).share({ title: 'My Football Reputation — Flipseer', text, url });
+            (navigator as any).share({ title: 'My Football Reputation — Flipseer', text, url }).catch(() => {});
           } else {
             navigator.clipboard.writeText(url);
             alert('Profile link copied!');
@@ -651,7 +670,7 @@ export default function Profile() {
           <div style={{ paddingBottom: '32px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
               <h2 style={{ fontFamily: 'Georgia, serif', fontSize: '20px', margin: 0 }}>🏅 Your Badges</h2>
-              <a href="/how-to-play" style={{ fontSize: '12px', color: '#8B5CF6', textDecoration: 'none' }}>How to earn →</a>
+              <a href="/how-to-predict-football" style={{ fontSize: '12px', color: '#8B5CF6', textDecoration: 'none' }}>How to earn →</a>
             </div>
             {badges.length === 0 ? (
               <div style={{ backgroundColor: '#0D2B14', border: '1px solid #2D1B69', borderRadius: '14px', padding: '40px', textAlign: 'center' }}>
@@ -711,7 +730,9 @@ export default function Profile() {
                   <span style={{ fontSize: '11px', color: '#4B5563' }}>Permanent</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div style={{ fontSize: '13px', color: '#6B7280' }}>Member since June 2026</div>
+                  <div style={{ fontSize: '13px', color: '#6B7280' }}>
+                    {profile?.created_at ? 'Member since ' + new Date(profile.created_at).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : ''}
+                  </div>
                   <button onClick={handleSignOut} style={{ backgroundColor: 'transparent', border: '1px solid #374151', color: '#6B7280', padding: '6px 14px', borderRadius: '8px', cursor: 'pointer', fontSize: '12px' }}>
                     Sign Out
                   </button>
