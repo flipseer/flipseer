@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { redirect } from 'next/navigation';
+import { redirect, notFound } from 'next/navigation';
 import JournalClient from './JournalClient';
 import { Metadata } from 'next';
 
@@ -8,7 +8,7 @@ type Props = { params: { username: string } };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: `@${params.username} Forecast Journal | Flipseer`,
-    description: `${params.username}'s permanent football prediction record on Flipseer. World Cup 2026 predictions, accuracy stats and reputation.`,
+    description: `${params.username}'s permanent football prediction record on Flipseer. Predictions across EPL, Champions League, FA Cup and more, with accuracy stats and reputation.`,
     alternates: { canonical: `https://flipseer.com/u/${params.username}` },
     openGraph: {
       title: `@${params.username}'s Football Forecast Journal | Flipseer`,
@@ -28,8 +28,8 @@ export default async function JournalPage({ params }: Props) {
   const { data: correctProfile } = await supabase
     .from('profiles')
     .select('username')
-    .ilike('username', params.username)
-    .single();
+    .ilike('username', params.username.replace(/[\\%_]/g, '\\$&'))
+    .maybeSingle();
 
   if (correctProfile && correctProfile.username !== params.username) {
     redirect(`/u/${correctProfile.username}`);
@@ -38,21 +38,12 @@ export default async function JournalPage({ params }: Props) {
   // Fetch profile
   const { data: profile } = await supabase
     .from('profiles')
-    .select('*')
+    .select('id, username, avatar_url, reputation, created_at, total_points, prediction_count, correct_count, accuracy_pct, streak, best_streak, rank, rank_icon, country')
     .eq('username', params.username)
     .single();
 
-  if (!profile) {
-    return (
-      <main style={{ backgroundColor: '#0D1F0F', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontFamily: 'Arial, sans-serif' }}>
-        <div style={{ textAlign: 'center' }}>
-          <div style={{ fontSize: 48, marginBottom: 16 }}>🔍</div>
-          <h1 style={{ fontSize: 24, marginBottom: 8 }}>Forecaster not found</h1>
-          <a href="/leaderboard" style={{ color: '#2E9E5E' }}>View all forecasters →</a>
-        </div>
-      </main>
-    );
-  }
+  // Real 404 (was a 200 page saying 'not found' = soft 404 in Google)
+  if (!profile) notFound();
 
   // Fetch predictions
   const { data: rawPreds } = await supabase
