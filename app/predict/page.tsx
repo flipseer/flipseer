@@ -568,11 +568,16 @@ export default function Predict() {
           setTimeout(() => setShowChallenge(true), 800);
         }
       }
-      setCommunity(prev => {
-        const old = prev[matchId] || { home: 0, draw: 0, away: 0, total: 0 };
-        const outcome = predictions[matchId].outcome as 'home' | 'draw' | 'away';
-        return { ...prev, [matchId]: { ...old, [outcome]: old[outcome] + 1, total: old.total + 1 } };
-      });
+      if (isUpdate) {
+        // changed pick: reload this match's split instead of adding another vote locally
+        loadCommunity([matchId]);
+      } else {
+        setCommunity(prev => {
+          const old = prev[matchId] || { home: 0, draw: 0, away: 0, total: 0 };
+          const outcome = predictions[matchId].outcome as 'home' | 'draw' | 'away';
+          return { ...prev, [matchId]: { ...old, [outcome]: old[outcome] + 1, total: old.total + 1 } };
+        });
+      }
       const match = matches.find(m => m.id === matchId);
       if (match && country && !isUpdate) {
         setTimeout(() => { setNationShare({ matchName: match.home_team + ' vs ' + match.away_team, points: 10 }); }, 800);
