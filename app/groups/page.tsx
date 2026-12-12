@@ -76,8 +76,10 @@ function GroupsPageInner() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) {
         const j = searchParams.get('join');
-        const back = '/groups' + (j ? '?join=' + encodeURIComponent(j) : '');
-        router.push('/auth?next=' + encodeURIComponent(back));
+        const mk = searchParams.get('create') === '1';
+        const back = '/groups' + (j ? '?join=' + encodeURIComponent(j) : mk ? '?create=1' : '');
+        const enc = encodeURIComponent(back);
+        router.push('/auth?next=' + enc + '&redirect=' + enc);
         return;
       }
       setUser(session.user);
@@ -88,6 +90,11 @@ function GroupsPageInner() {
       if (joinCode) {
         await handleJoinByCode(joinCode.toUpperCase(), session.user.id);
         window.history.replaceState({}, '', '/groups');
+      }
+
+      // Handle ?create=1 from navbar dropdown
+      if (searchParams.get('create') === '1') {
+        setShowCreate(true);
       }
     };
     init();
@@ -314,30 +321,88 @@ function GroupsPageInner() {
           </div>
         )}
 
-        {/* Empty state */}
+        {/* How it works — always shown for new users */}
         {groups.length === 0 && (
-          <div style={{
-            marginTop: 48, textAlign: 'center',
-            backgroundColor: '#0D1A0F', border: '1px dashed #1A3A1A',
-            borderRadius: 16, padding: '40px 24px',
-          }}>
-            <div style={{ fontSize: 48, marginBottom: 12 }}>🏆</div>
-            <div style={{ fontSize: 18, fontWeight: 800, marginBottom: 8 }}>No leagues yet</div>
-            <p style={{ fontSize: 13, color: '#6B7280', margin: '0 0 20px' }}>
-              Create a private league and invite your friends via WhatsApp.
-            </p>
+          <>
+            {/* Steps */}
+            <div style={{ marginTop: 24 }}>
+              {[
+                {
+                  step: '1',
+                  icon: '➕',
+                  title: 'Create a private league',
+                  desc: 'Pick a name, choose your competition (Ghana PL, EPL, ISL…), and your league is ready in seconds.',
+                },
+                {
+                  step: '2',
+                  icon: '📱',
+                  title: 'Invite friends via WhatsApp',
+                  desc: 'Tap "WhatsApp" to share a pre-written invite message with your FLIP-XXXX code. Friends join in one tap.',
+                },
+                {
+                  step: '3',
+                  icon: '⚽',
+                  title: 'Everyone predicts matches',
+                  desc: 'Predictions lock at kickoff — no changing your mind. Pure skill, no luck.',
+                },
+                {
+                  step: '4',
+                  icon: '🏆',
+                  title: 'Leaderboard updates live',
+                  desc: 'See who\'s top after every result. Bragging rights go to the best predictor.',
+                },
+              ].map(({ step, icon, title, desc }) => (
+                <div key={step} style={{
+                  display: 'flex', gap: 14, alignItems: 'flex-start',
+                  marginBottom: 16,
+                  backgroundColor: '#0D1A0F',
+                  border: '1px solid #1A3A1A',
+                  borderRadius: 12, padding: '14px 16px',
+                }}>
+                  <div style={{
+                    width: 36, height: 36, borderRadius: '50%',
+                    backgroundColor: '#0D2B14', border: '1px solid #2E9E5E',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    fontSize: 18, flexShrink: 0,
+                  }}>
+                    {icon}
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1, color: '#2E9E5E', marginBottom: 3 }}>
+                      STEP {step}
+                    </div>
+                    <div style={{ fontSize: 14, fontWeight: 800, marginBottom: 4 }}>{title}</div>
+                    <div style={{ fontSize: 12, color: '#6B7280', lineHeight: 1.6 }}>{desc}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Free badge */}
+            <div style={{
+              textAlign: 'center', marginBottom: 20,
+              backgroundColor: '#0D2B14', border: '1px solid #1A4A1A',
+              borderRadius: 10, padding: '10px 16px',
+              fontSize: 12, color: '#6B7280',
+            }}>
+              🔒 Predictions lock at kickoff &nbsp;·&nbsp; Free forever &nbsp;·&nbsp; No betting
+            </div>
+
+            {/* CTA */}
             <button
               onClick={() => setShowCreate(true)}
               style={{
+                width: '100%',
                 backgroundColor: '#2E9E5E', color: 'white',
-                border: 'none', borderRadius: 10,
-                padding: '12px 28px', fontSize: 14,
+                border: 'none', borderRadius: 12,
+                padding: '15px', fontSize: 15,
                 fontWeight: 800, cursor: 'pointer',
+                boxShadow: '0 0 24px rgba(46,158,94,0.3)',
               }}
             >
-              Create Your First League →
+              🏆 Create Your First League →
             </button>
-          </div>
+          </>
         )}
 
         {/* Groups list */}
