@@ -17,6 +17,12 @@ const nextConfig = {
   },
   async redirects() {
     return [
+      // Indonesia World Cup page (World Cup is over) → live Indonesia / Liga 1 page. Must stay above the wildcard.
+      {
+        source: '/world-cup-2026/indonesia',
+        destination: '/indonesia',
+        permanent: true,
+      },
       // Old world cup sub-pages → nations hub
       {
         source: '/world-cup-2026/:country',
@@ -79,10 +85,10 @@ const nextConfig = {
         destination: '/asian-cup-2027',
         permanent: true,
       },
-      // Indonesian Super League → canonical /indian-super-league
+      // Indonesian Super League (Liga 1) → /indonesia (was wrongly sent to the Indian Super League page)
       {
         source: '/indonesian-super-league',
-        destination: '/indian-super-league',
+        destination: '/indonesia',
         permanent: true,
       },
       // NPFL short slug → canonical /nigeria-premier-league
@@ -102,11 +108,6 @@ const nextConfig = {
       // Country hub pages → nations hub
       {
         source: '/india',
-        destination: '/nations',
-        permanent: true,
-      },
-      {
-        source: '/indonesia',
         destination: '/nations',
         permanent: true,
       },
