@@ -1,8 +1,11 @@
 import { MetadataRoute } from 'next'
 import { createClient } from '@supabase/supabase-js'
 
+export const revalidate = 3600
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = 'https://flipseer.com'
+  const now = new Date()
 
   const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -14,72 +17,77 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/leaderboard`,          priority: 0.9,  changeFrequency: 'daily'  },
     { url: `${base}/predict`,              priority: 0.9,  changeFrequency: 'daily'  },
     { url: `${base}/matches`,              priority: 0.9,  changeFrequency: 'daily'  },
+    { url: `${base}/results`,              priority: 0.8,  changeFrequency: 'daily'  },
     { url: `${base}/premier-league`,       priority: 0.85, changeFrequency: 'daily'  },
     { url: `${base}/ucl`,                  priority: 0.85, changeFrequency: 'daily'  },
+    { url: `${base}/fa-cup`,               priority: 0.85, changeFrequency: 'daily'  },
     { url: `${base}/indian-super-league`,  priority: 0.8,  changeFrequency: 'daily'  },
     { url: `${base}/nations`,              priority: 0.8,  changeFrequency: 'weekly' },
     { url: `${base}/ghana-premier-league`, priority: 0.75, changeFrequency: 'daily'  },
     { url: `${base}/track-record`,         priority: 0.8,  changeFrequency: 'daily'  },
-  ]
+  ].map((p) => ({ ...p, lastModified: now })) as MetadataRoute.Sitemap
 
-  // Fetch ALL matches with slugs — in batches of 500
-  async function fetchMatchBatch(from: number, to: number) {
-    const { data } = await supabase
+  type MatchRow = {
+    slug: string | null
+    kickoff: string | null
+    status: string | null
+    updated_at: string | null
+  }
+  const allMatches: MatchRow[] = []
+  const PAGE = 1000
+  for (let page = 0; page < 50; page++) {
+    const { data, error } = await supabase
       .from('matches')
       .select('slug, kickoff, status, updated_at')
       .not('slug', 'is', null)
       .order('kickoff', { ascending: false })
-      .range(from, to)
-    return data ?? []
+      .order('slug', { ascending: true })
+      .range(page * PAGE, page * PAGE + PAGE - 1)
+    if (error || !data) break
+    allMatches.push(...(data as MatchRow[]))
+    if (data.length < PAGE) break
   }
 
-  const [batch1, batch2, batch3, batch4] = await Promise.all([
-    fetchMatchBatch(0, 499),
-    fetchMatchBatch(500, 999),
-    fetchMatchBatch(1000, 1499),
-    fetchMatchBatch(1500, 1999),
-  ])
+  const seen = new Set<string>()
+  const matchPages: MetadataRoute.Sitemap = []
+  for (const m of allMatches) {
+    const slug = m.slug?.trim()
+    if (!slug || seen.has(slug)) continue
+    seen.add(slug)
 
-  const allMatches = [...batch1, ...batch2, ...batch3, ...batch4]
-  const now = new Date()
+    const lastModified = m.updated_at
+      ? new Date(m.updated_at)
+      : m.kickoff
+      ? new Date(m.kickoff)
+      : now
 
-  const matchPages: MetadataRoute.Sitemap = allMatches
-    .filter((m) => m.slug && m.slug.trim() !== '')
-    .map((m) => {
-      const lastModified = m.updated_at
-        ? new Date(m.updated_at)
-        : m.kickoff
-        ? new Date(m.kickoff)
-        : now
+    const priority =
+      m.status === 'live' ? 0.95 :
+      m.status === 'upcoming' ? 0.8 : 0.7
 
-      const priority =
-        m.status === 'live'      ? 0.95 :
-        m.status === 'upcoming'  ? 0.8  : 0.7
-
-      return {
-        url: `${base}/matches/${m.slug}`,
-        lastModified,
-        changeFrequency: (
-          m.status === 'completed' ? 'monthly' :
-          m.status === 'live'      ? 'hourly'  : 'daily'
-        ) as 'monthly' | 'hourly' | 'daily',
-        priority,
-      }
+    matchPages.push({
+      url: `${base}/matches/${slug}`,
+      lastModified,
+      changeFrequency:
+        m.status === 'completed' ? 'monthly' :
+        m.status === 'live' ? 'hourly' : 'daily',
+      priority,
     })
+  }
 
-  // Top predictors only (3+ predictions)
   const { data: profiles } = await supabase
     .from('profiles')
-    .select('username, updated_at')
+    .select('username')
     .not('username', 'is', null)
+    .gte('prediction_count', 3)
     .order('total_points', { ascending: false })
     .limit(500)
 
   const profilePages: MetadataRoute.Sitemap = (profiles ?? [])
     .filter((p) => p.username)
     .map((p) => ({
-      url: `${base}/u/${p.username}`,
-      lastModified: p.updated_at ? new Date(p.updated_at) : now,
+      url: `${base}/u/${encodeURIComponent(p.username as string)}`,
+      lastModified: now,
       changeFrequency: 'weekly' as const,
       priority: 0.7,
     }))
