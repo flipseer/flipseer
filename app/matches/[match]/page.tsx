@@ -155,11 +155,11 @@ export default async function MatchPage({ params }: Props) {
     : null;
 
   const competitionMeta: Record<string, { tz: string; country: string; orgUrl: string; seasonStart: string }> = {
-    'Liga 1':   { tz: '+07:00', country: 'Indonesia', orgUrl: 'https://flipseer.com/predictions/liga-1',      seasonStart: '2026-08-01' },
-    'ISL':      { tz: '+05:30', country: 'India',     orgUrl: 'https://flipseer.com/predictions/isl',         seasonStart: '2026-09-01' },
-    'EPL':      { tz: '+00:00', country: 'England',   orgUrl: 'https://flipseer.com/predictions/epl',         seasonStart: '2026-08-16' },
-    'UCL':      { tz: '+01:00', country: 'Europe',    orgUrl: 'https://flipseer.com/predictions/ucl',         seasonStart: '2026-09-16' },
-    'Ghana PL': { tz: '+00:00', country: 'Ghana',     orgUrl: 'https://flipseer.com/predictions/ghana-pl',    seasonStart: '2026-10-01' },
+    'Liga 1':   { tz: '+07:00', country: 'Indonesia', orgUrl: 'https://flipseer.com/indonesia',      seasonStart: '2026-08-01' },
+    'ISL':      { tz: '+05:30', country: 'India',     orgUrl: 'https://flipseer.com/indian-super-league',         seasonStart: '2026-09-01' },
+    'EPL':      { tz: '+00:00', country: 'England',   orgUrl: 'https://flipseer.com/premier-league',         seasonStart: '2026-08-16' },
+    'UCL':      { tz: '+01:00', country: 'Europe',    orgUrl: 'https://flipseer.com/ucl',         seasonStart: '2026-09-16' },
+    'Ghana PL': { tz: '+00:00', country: 'Ghana',     orgUrl: 'https://flipseer.com/ghana-premier-league',    seasonStart: '2026-10-01' },
     'FA Cup':   { tz: '+00:00', country: 'England',   orgUrl: 'https://flipseer.com/fa-cup',                  seasonStart: '2026-08-01' },
   };
   const meta = competitionMeta[competition] || { tz: '+00:00', country: 'International', orgUrl: 'https://flipseer.com', seasonStart: '2026-08-01' };
@@ -173,7 +173,7 @@ export default async function MatchPage({ params }: Props) {
     : 'https://schema.org/EventScheduled';
 
   const tournamentUrls: Record<string, string> = {
-    'Liga 1':   'https://flipseer.com/liga-1',
+    'Liga 1':   'https://flipseer.com/indonesia',
     'ISL':      'https://flipseer.com/indian-super-league',
     'EPL':      'https://flipseer.com/premier-league',
     'UCL':      'https://flipseer.com/ucl',
