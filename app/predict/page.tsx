@@ -180,16 +180,14 @@ function GuestMatchCard({ match, comm }: { match: Match; comm: CommunityStats | 
 }
 
 function ComingSoon({ league }: { league: typeof LEAGUES[0] }) {
-  const launch = league.key === 'ISL 2026/27' ? 'October 10, 2026'
-    : league.key === 'NPFL 2026/27' ? 'January 2027'
-    : 'Coming soon';
+  const launch = league.key === 'ISL 2026/27' ? 'Launches October 10, 2026' : 'Launching soon';
 
   return (
     <div style={{ textAlign: 'center', padding: '60px 20px' }}>
       <div style={{ fontSize: '64px', marginBottom: '20px' }} dangerouslySetInnerHTML={{ __html: league.icon }} />
       <h2 style={{ fontFamily: 'Georgia, serif', fontSize: '28px', marginBottom: '12px', color: 'white' }}>{league.key}</h2>
       <div style={{ display: 'inline-block', backgroundColor: league.color + '20', border: '1px solid ' + league.color, borderRadius: '999px', padding: '6px 20px', marginBottom: '20px' }}>
-        <span style={{ fontSize: '13px', color: league.color, fontWeight: 'bold' }}>⏳ Launches {launch}</span>
+        <span style={{ fontSize: '13px', color: league.color, fontWeight: 'bold' }}>⏳ {launch}</span>
       </div>
       <p style={{ color: '#9CA3AF', fontSize: '15px', lineHeight: '1.7', maxWidth: '400px', margin: '0 auto 32px' }}>
         Coming soon. Your prediction record continues across every competition.
@@ -609,7 +607,7 @@ export default function Predict() {
               {league.label}
               {!league.active && (
                 <span style={{ fontSize: '9px', backgroundColor: '#1A3A1A', color: '#6B7280', padding: '2px 7px', borderRadius: '999px', marginLeft: '4px' }}>
-                  {league.key === 'NPFL 2026/27' ? 'JAN' : league.key === 'ISL 2026/27' ? 'OCT 10' : 'SOON'}
+                  SOON
                 </span>
               )}
             </button>
