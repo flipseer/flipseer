@@ -18,7 +18,7 @@ const AFCON_FACTS = [
   { icon: '📅', label: 'Dates', value: '19 June – 17 July 2027' },
   { icon: '🌍', label: 'Host', value: 'Kenya / Tanzania / Uganda' },
   { icon: '⚽', label: 'Teams', value: '24 nations' },
-  { icon: '🗓️', label: 'Fixtures', value: 'Coming Dec 2026' },
+  { icon: '🗓️', label: 'Fixtures', value: 'To be announced' },
   { icon: '🆓', label: 'Cost', value: 'Free forever' },
 ]
 
@@ -66,7 +66,7 @@ export default function AFCONPage() {
             <span style={{ color: '#F59E0B' }}>19 June 2027 in East Africa.</span>
           </h2>
           <p style={{ color: '#9CA3AF', fontSize: '14px', lineHeight: 1.7, marginBottom: '24px' }}>
-            Hosted by Kenya, Tanzania and Uganda. Fixtures drop in early 2027. Meanwhile, build your Football Reputation on EPL, UCL, ISL and Ghana Premier League — your record carries into AFCON.
+            Hosted by Kenya, Tanzania and Uganda. Fixtures will be added once CAF publishes the schedule. Meanwhile, build your Football Reputation on EPL, UCL, ISL and Ghana Premier League — your record carries into AFCON.
           </p>
           <a href="/predict" style={{ display: 'inline-block', backgroundColor: '#F59E0B', color: '#0D1F0F', padding: '14px 36px', borderRadius: '10px', textDecoration: 'none', fontSize: '15px', fontWeight: 'bold' }}>
             🌍 Start Predicting Now →
