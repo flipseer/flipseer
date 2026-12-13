@@ -72,9 +72,13 @@ export async function GET(req: NextRequest){
       const apiId=fix.fixture?.id
       const st=fix.fixture?.status?.short
       const elapsed=fix.fixture?.status?.elapsed||0
-      const hs=fix.goals?.home??0
-      const as_=fix.goals?.away??0
       const events:any[]=fix.events||[]
+      // If the API leaves goals empty while a match is live, rebuild the score from the goal events
+      const homeId=fix.teams?.home?.id
+      const goalEv=events.filter((e:any)=>e.type==='Goal'&&e.detail!=='Missed Penalty')
+      const evHome=goalEv.filter((e:any)=>e.detail==='Own Goal'?e.team?.id!==homeId:e.team?.id===homeId).length
+      const hs=fix.goals?.home??(goalEv.length?evHome:0)
+      const as_=fix.goals?.away??(goalEv.length?goalEv.length-evHome:0)
       const match=matches.find((m:any)=>m.api_id===apiId)
       if(!match)continue
 
@@ -82,7 +86,7 @@ export async function GET(req: NextRequest){
 
       const koTime=new Date(match.kickoff.endsWith('Z')?match.kickoff:match.kickoff.replace(' ','T')+'Z').getTime()
       const apiKo=fix.fixture?.date?new Date(fix.fixture.date).getTime():null
-      const inPlay=['1H','HT','2H','ET','P','BT'].includes(st)
+      const inPlay=['1H','HT','2H','ET','P','BT','LIVE'].includes(st)
       const finished=['FT','AET','PEN'].includes(st)
       const abandoned=['CANC','ABD','AWD','WO'].includes(st)
       const halftime=st==='HT'
