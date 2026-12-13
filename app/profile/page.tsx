@@ -53,7 +53,7 @@ const UPCOMING_COMPETITIONS = [
   { name: 'FA Cup 2026/27', icon: '&#x1F3C6;', date: 'Jan 2027', color: '#DC2626' },
   { name: 'Liga 1 2026/27', icon: '&#x1F1EE;&#x1F1E9;', date: 'LIVE', color: '#EF4444' },
   { name: 'Ghana PL 2026/27', icon: '&#x1F1EC;&#x1F1ED;', date: 'LIVE', color: '#F59E0B' },
-  { name: 'NPFL 2026/27', icon: '&#x1F1F3;&#x1F1EC;', date: 'Jan 2027', color: '#2E9E5E' },
+  { name: 'NPFL 2026/27', icon: '&#x1F1F3;&#x1F1EC;', date: 'LIVE', color: '#2E9E5E' },
   { name: 'ISL 2026/27', icon: '&#x1F1EE;&#x1F1F3;', date: 'LIVE', color: '#F59E0B' },
 ];
 const BADGE_COLORS: { [key: string]: string } = {
