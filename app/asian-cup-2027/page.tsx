@@ -18,7 +18,7 @@ const ASIAN_CUP_FACTS = [
   { icon: '📅', label: 'Dates', value: '23 Dec 2027 – 21 Jan 2028' },
   { icon: '🌏', label: 'Host', value: 'Saudi Arabia' },
   { icon: '⚽', label: 'Teams', value: '24 nations' },
-  { icon: '🗓️', label: 'Fixtures', value: 'Coming late 2026' },
+  { icon: '🗓️', label: 'Fixtures', value: 'To be announced' },
   { icon: '🆓', label: 'Cost', value: 'Free forever' },
 ]
 
@@ -66,7 +66,7 @@ export default function AsianCup2027Page() {
             <span style={{ color: '#0EA5E9' }}>23 December 2027 in Saudi Arabia.</span>
           </h2>
           <p style={{ color: '#9CA3AF', fontSize: '14px', lineHeight: 1.7, marginBottom: '24px' }}>
-            Postponed to December 2027–January 2028 (AFC announcement, Nov 2026). Fixtures drop in mid-2027. Meanwhile, build your Football Reputation on ISL, Liga 1 Indonesia, EPL and UCL — your record carries into the Asian Cup.
+            Postponed to December 2027–January 2028 (AFC announcement, Nov 2026). Fixtures will be added once the AFC publishes the new schedule. Meanwhile, build your Football Reputation on ISL, Liga 1 Indonesia, EPL and UCL — your record carries into the Asian Cup.
           </p>
           <a href="/predict" style={{ display: 'inline-block', backgroundColor: '#0EA5E9', color: 'white', padding: '14px 36px', borderRadius: '10px', textDecoration: 'none', fontSize: '15px', fontWeight: 'bold' }}>
             🌏 Start Predicting Now →
