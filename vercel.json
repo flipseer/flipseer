@@ -25,6 +25,10 @@
       "schedule": "30 6 * * 1"
     },
     {
+      "path": "/api/admin/sync-fixtures?league=45&season=2026&country=England&competition=FA%20Cup%202026%2F27",
+      "schedule": "40 6 * * 1"
+    },
+    {
       "path": "/api/admin/sync-epl-fixtures",
       "schedule": "0 7 * * 1"
     },
