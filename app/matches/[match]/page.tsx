@@ -130,6 +130,7 @@ export default async function MatchPage({ params }: Props) {
     .from('matches')
     .select('home_team, away_team, home_score, away_score, kickoff, home_team_logo, away_team_logo')
     .eq('status', 'completed')
+    .neq('id', match.id)
     .or(
       `and(home_team.eq.${home},away_team.eq.${away}),and(home_team.eq.${away},away_team.eq.${home})`
     )
