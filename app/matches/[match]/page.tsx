@@ -7,6 +7,15 @@ export const revalidate = 300;
 
 type Props = { params: { match: string } };
 
+// FA Cup rounds before the Third Round (Jan 2027) were never open for predictions: keep them out of search.
+const FA_CUP_THIRD_ROUND_START = Date.parse('2027-01-01T00:00:00Z');
+function isEarlyFaCupRound(competition?: string | null, kickoff?: string | null): boolean {
+  if (competition !== 'FA Cup 2026/27' || !kickoff) return false;
+  const hasTz = /(Z|[+-]\d{2}:?\d{2})$/.test(kickoff);
+  const t = Date.parse(hasTz ? kickoff : kickoff.replace(' ', 'T') + 'Z');
+  return !Number.isNaN(t) && t < FA_CUP_THIRD_ROUND_START;
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const slug = params.match;
 
@@ -33,7 +42,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     ? ` | Result: ${match.home_score}-${match.away_score}`
     : '';
 
-  const robotsDirective = 'index,follow';
+  const robotsDirective = isEarlyFaCupRound(match?.competition, match?.kickoff) ? 'noindex,follow' : 'index,follow';
 
   const kickoffDate = match?.kickoff
     ? new Date(match.kickoff).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
