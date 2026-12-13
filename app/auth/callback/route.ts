@@ -77,14 +77,14 @@ export async function GET(request: NextRequest) {
         best_streak: 0,
         accuracy_pct: 0,
         rank: 'Rookie',
-        rank_icon: '&#x1F949;',
+        rank_icon: '🥉',
       }], { onConflict: 'id' }),
       awardFoundingBadge
         ? supabase.from('user_badges').insert({
             user_id: data.user.id,
             badge_type: 'founding_forecaster',
             badge_label: 'Founding Forecaster',
-            badge_icon: '&#x1F3C5;',
+            badge_icon: '🏅',
             awarded_at: new Date().toISOString(),
           }).select()
         : Promise.resolve(),
