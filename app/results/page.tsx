@@ -37,6 +37,7 @@ export default function ResultsPage() {
       setLoading(true);
       const dateFrom = activeCompetition === 'UCL 2026/27' ? '2026-10-13'
         : activeCompetition === 'ISL 2026/27' ? '2026-10-10'
+        : activeCompetition === 'FA Cup 2026/27' ? '2027-01-01' // Third Round onwards only; earlier rounds were never open for predictions
         : '2000-01-01';
 
       const [matchRes, totalRes, completedRes, cancelledRes, liveRes, upcomingRes] = await Promise.all([
