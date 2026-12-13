@@ -14,18 +14,25 @@ const FLAGS: Record<string, string> = {
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)
 
-  const home = searchParams.get('home') || 'Home'
-  const away = searchParams.get('away') || 'Away'
-  const outcome = (searchParams.get('outcome') || 'draw').toLowerCase() // home | away | draw
-  const homeScore = searchParams.get('hs')
-  const awayScore = searchParams.get('as')
-  const confidence = searchParams.get('conf') || '50'
-  const username = searchParams.get('user') || 'Forecaster'
-  const country = (searchParams.get('country') || '').toUpperCase()
-  const flag = FLAGS[country] || '🌍'
-  const league = searchParams.get('league') || 'World Cup 2026'
+  const clean = (v: string | null, fallback: string) =>
+    ((v || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 40)) || fallback
+  const num = (v: string | null, max: number) =>
+    v !== null && /^\d{1,2}$/.test(v) && Number(v) <= max ? v : null
 
-  const hasExact = homeScore !== null && awayScore !== null && homeScore !== '' && awayScore !== ''
+  const home = clean(searchParams.get('home'), 'Home')
+  const away = clean(searchParams.get('away'), 'Away')
+  const rawOutcome = (searchParams.get('outcome') || 'draw').toLowerCase()
+  const outcome = ['home', 'away', 'draw'].includes(rawOutcome) ? rawOutcome : 'draw'
+  const homeScore = num(searchParams.get('hs'), 20)
+  const awayScore = num(searchParams.get('as'), 20)
+  const confRaw = Number(searchParams.get('conf'))
+  const confidence = String(Number.isFinite(confRaw) ? Math.min(100, Math.max(0, Math.round(confRaw))) : 50)
+  const username = clean(searchParams.get('user'), 'Forecaster')
+  const country = (searchParams.get('country') || '').toUpperCase().slice(0, 2)
+  const flag = FLAGS[country] || '🌍'
+  const league = clean(searchParams.get('league'), 'Football')
+
+  const hasExact = homeScore !== null && awayScore !== null
   const pickLabel = outcome === 'home' ? home : outcome === 'away' ? away : 'Draw'
 
   return new ImageResponse(
