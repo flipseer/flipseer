@@ -27,8 +27,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/track-record`,         priority: 0.8,  changeFrequency: 'daily'  },
   ].map((p) => ({ ...p, lastModified: now })) as MetadataRoute.Sitemap
 
+  // Fetch ALL matches with slugs, 1000 rows per page (PostgREST cap), no fixed ceiling
   type MatchRow = {
     slug: string | null
+    competition: string | null
     kickoff: string | null
     status: string | null
     updated_at: string | null
@@ -38,7 +40,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   for (let page = 0; page < 50; page++) {
     const { data, error } = await supabase
       .from('matches')
-      .select('slug, kickoff, status, updated_at')
+      .select('slug, competition, kickoff, status, updated_at')
       .not('slug', 'is', null)
       .order('kickoff', { ascending: false })
       .order('slug', { ascending: true })
@@ -48,11 +50,20 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     if (data.length < PAGE) break
   }
 
+  // FA Cup rounds before the Third Round (Jan 2027) were never open for predictions: leave them out.
+  const FA_CUP_THIRD_ROUND_START = Date.parse('2027-01-01T00:00:00Z')
+  const isEarlyFaCupRound = (m: MatchRow) => {
+    if (m.competition !== 'FA Cup 2026/27' || !m.kickoff) return false
+    const hasTz = /(Z|[+-]\d{2}:?\d{2})$/.test(m.kickoff)
+    const t = Date.parse(hasTz ? m.kickoff : m.kickoff.replace(' ', 'T') + 'Z')
+    return !Number.isNaN(t) && t < FA_CUP_THIRD_ROUND_START
+  }
+
   const seen = new Set<string>()
   const matchPages: MetadataRoute.Sitemap = []
   for (const m of allMatches) {
     const slug = m.slug?.trim()
-    if (!slug || seen.has(slug)) continue
+    if (!slug || seen.has(slug) || isEarlyFaCupRound(m)) continue
     seen.add(slug)
 
     const lastModified = m.updated_at
@@ -75,6 +86,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     })
   }
 
+  // Top predictors only (3+ predictions).
+  // NOTE: profiles has no updated_at column; selecting it made this query fail silently.
   const { data: profiles } = await supabase
     .from('profiles')
     .select('username')
