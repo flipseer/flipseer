@@ -2,16 +2,10 @@ import type { Metadata } from 'next'
 
 type SearchParams = { [key: string]: string | string[] | undefined }
 
-function buildImageQuery(searchParams: SearchParams) {
-  const params = new URLSearchParams()
-  const keys = ['home', 'away', 'outcome', 'hs', 'as', 'conf', 'user', 'country', 'league']
-  for (const key of keys) {
-    const val = searchParams[key]
-    if (typeof val === 'string' && val.length > 0) {
-      params.set(key, val)
-    }
-  }
-  return params.toString()
+// Share links carry free text in the URL, so trim it and never trust it as a record of a real prediction
+function clean(value: string | string[] | undefined, fallback: string) {
+  const v = typeof value === 'string' ? value.trim() : ''
+  return v ? v.slice(0, 40) : fallback
 }
 
 export async function generateMetadata({
@@ -19,20 +13,21 @@ export async function generateMetadata({
 }: {
   searchParams: SearchParams
 }): Promise<Metadata> {
-  const query = buildImageQuery(searchParams)
-  const imageUrl = `https://flipseer.com/og-image.png`
+  const imageUrl = 'https://flipseer.com/og-image.png'
 
-  const home = (searchParams.home as string) || 'Home'
-  const away = (searchParams.away as string) || 'Away'
-  const user = (searchParams.user as string) || 'A forecaster'
+  const home = clean(searchParams.home, 'Home')
+  const away = clean(searchParams.away, 'Away')
+  const user = clean(searchParams.user, 'A forecaster')
 
   const title = `@${user} predicted ${home} vs ${away} — Flipseer`
   const description =
-    'World Cup 2026 prediction battle. Build your permanent football reputation. Free. No betting.'
+    'Football prediction battle. Build your permanent football reputation. Free. No betting.'
 
   return {
     title,
     description,
+    // Every share link is a different URL with the same content: keep them out of search results
+    robots: { index: false, follow: true },
     openGraph: {
       title,
       description,
@@ -52,12 +47,11 @@ export default function SharePredictionPage({
 }: {
   searchParams: SearchParams
 }) {
-  const query = buildImageQuery(searchParams)
-  const imageUrl = `/og-image.png`
+  const imageUrl = '/og-image.png'
 
-  const home = (searchParams.home as string) || 'Home'
-  const away = (searchParams.away as string) || 'Away'
-  const user = (searchParams.user as string) || 'A forecaster'
+  const home = clean(searchParams.home, 'Home')
+  const away = clean(searchParams.away, 'Away')
+  const user = clean(searchParams.user, 'A forecaster')
 
   return (
     <main
@@ -83,7 +77,7 @@ export default function SharePredictionPage({
           marginBottom: '16px',
         }}
       >
-        WORLD CUP 2026
+        FLIPSEER · FOOTBALL REPUTATION
       </p>
 
       <img
@@ -102,7 +96,7 @@ export default function SharePredictionPage({
         Think you can call it better?
       </h1>
       <p style={{ color: '#9CA3AF', marginBottom: '28px', maxWidth: '420px' }}>
-        Predict every World Cup 2026 match before kick-off. Build your permanent
+        Predict every match before kick-off. Build your permanent
         football reputation. Free. No betting.
       </p>
       <a
