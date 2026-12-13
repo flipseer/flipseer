@@ -4,8 +4,8 @@ import { createClient } from '@supabase/supabase-js'
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
-const COMP_EMOJI: Record<string,string> = {'EPL 2026/27':'🏴󠁧󠁢󠁥󠁮󠁧󠁿','UCL 2026/27':'⭐','Liga 1 2026/27':'🇮🇩','Ghana PL 2026/27':'🇬🇭','ISL 2026/27':'🇮🇳'}
-const COMP_SHORT: Record<string,string> = {'EPL 2026/27':'EPL','UCL 2026/27':'UCL','Liga 1 2026/27':'Liga 1','Ghana PL 2026/27':'Ghana PL','ISL 2026/27':'ISL'}
+const COMP_EMOJI: Record<string,string> = {'EPL 2026/27':'🏴󠁧󠁢󠁥󠁮󠁧󠁿','UCL 2026/27':'⭐','Liga 1 2026/27':'🇮🇩','Ghana PL 2026/27':'🇬🇭','ISL 2026/27':'🇮🇳','FA Cup 2026/27':'🏆','NPFL 2026/27':'🇳🇬'}
+const COMP_SHORT: Record<string,string> = {'EPL 2026/27':'EPL','UCL 2026/27':'UCL','Liga 1 2026/27':'Liga 1','Ghana PL 2026/27':'Ghana PL','ISL 2026/27':'ISL','FA Cup 2026/27':'FA Cup','NPFL 2026/27':'NPFL'}
 
 function slugify(s: string){return s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')}
 
