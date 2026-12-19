@@ -541,6 +541,7 @@ export default function Predict() {
     if (res.ok) {
       setSaved(prev => ({ ...prev, [matchId]: true }));
       if (!isUpdate) {
+        try { window.dispatchEvent(new Event('flipseer:prediction-saved')); } catch (_) {}
         setDailyUsed(prev => prev + 1);
         setLeagueUsed(prev => ({ ...prev, [activeLeague]: (prev[activeLeague] || 0) + 1 }));
         const totalPreds = (lifetimePredictionCount || 0) + 1;
