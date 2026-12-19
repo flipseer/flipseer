@@ -173,8 +173,8 @@ export default async function PremierLeaguePage() {
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
             {[
               { href: '/ucl', label: '⭐ Champions League' },
-              { href: '/isl', label: '🇮🇳 Indian Super League' },
-              { href: '/leaderboard/ghana-pl', label: '🇬🇭 Ghana Premier League' },
+              { href: '/indian-super-league', label: '🇮🇳 Indian Super League' },
+              { href: '/ghana-premier-league', label: '🇬🇭 Ghana Premier League' },
               { href: '/leaderboard', label: '🏆 Leaderboard' },
               { href: '/groups', label: '👥 Private Leagues' },
               { href: '/nations', label: '🌍 Nations' },
