@@ -1,109 +1,126 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
-export const runtime = 'nodejs';
-const supabaseAdmin = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+// app/api/notify-result/route.ts
+// Called by match-processor after a match is scored.
+// One result push per user per day: it goes out when the user's LAST pick of the
+// day has settled, and summarises all of that day's results.
 
-const ACTIVE_COMPETITIONS = [
-  'EPL 2026/27',
-  'UCL 2026/27',
-  'Liga 1 2026/27',
-  'NPFL 2026/27',
-  'Ghana PL 2026/27',
-  'ISL 2026/27',
+import { NextRequest, NextResponse } from 'next/server'
+import { createClient } from '@supabase/supabase-js'
+import { sendPushToUsers, recentlySent, utcStamp, slugify } from '@/lib/push'
+
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+
+const ENABLED = [
+  'EPL 2026/27', 'UCL 2026/27', 'FA Cup 2026/27', 'Liga 1 2026/27',
+  'NPFL 2026/27', 'Ghana PL 2026/27', 'ISL 2026/27',
 ]
 
-const COMPETITION_META: { [key: string]: { emoji: string; label: string; color: string } } = {
-  'EPL 2026/27':      { emoji: '🏴󠁧󠁢󠁥󠁮󠁧󠁿', label: 'Premier League 2026/27',   color: '#8B5CF6' },
-  'UCL 2026/27':      { emoji: '⭐',           label: 'UEFA Champions League',    color: '#A78BFA' },
-  'Liga 1 2026/27':   { emoji: '🇮🇩',           label: 'Liga 1 Indonesia',         color: '#EF4444' },
-  'NPFL 2026/27':     { emoji: '🇳🇬',           label: 'NPFL Nigeria',             color: '#2E9E5E' },
-  'Ghana PL 2026/27': { emoji: '🇬🇭',           label: 'Ghana Premier League',     color: '#F59E0B' },
-  'World Cup 2026':   { emoji: '🏆',           label: 'FIFA World Cup 2026',      color: '#F59E0B' },
-  'ISL 2026/27':      { emoji: '🇮🇳',           label: 'Indian Super League',      color: '#FF6B35' },
+function winnerOf(hs: number, as: number) {
+  return hs > as ? 'home' : as > hs ? 'away' : 'draw'
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const cronSecret = req.headers.get('x-cron-secret');
-    const isVercelCron = req.headers.get('x-vercel-cron-signature') !== null
-      || req.headers.get('user-agent')?.includes('vercel');
-    const validCron = cronSecret === process.env.CRON_SECRET;
-    if (!validCron && !isVercelCron) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!process.env.CRON_SECRET || req.headers.get('x-cron-secret') !== process.env.CRON_SECRET) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
-    const body = await req.json();
-    const match_id = Number(body.match_id);
-    if (!match_id) {
-      return NextResponse.json({ error: 'match_id required' }, { status: 400 });
+
+    const body = await req.json()
+    const matchId = Number(body.match_id)
+    if (!matchId) return NextResponse.json({ error: 'match_id required' }, { status: 400 })
+
+    const supabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.SUPABASE_SERVICE_ROLE_KEY!
+    )
+
+    const { data: match } = await supabase
+      .from('matches').select('id, competition').eq('id', matchId).single()
+    if (!match) return NextResponse.json({ error: 'Match not found' }, { status: 404 })
+    if (!ENABLED.includes(match.competition)) {
+      return NextResponse.json({ success: true, message: 'Competition not enabled', sent: 0 })
     }
-    const { data: match, error: matchError } = await supabaseAdmin
+
+    // Users who picked this match
+    const { data: thisPreds } = await supabase
+      .from('predictions').select('user_id').eq('match_id', matchId).eq('prediction_processed', true)
+    const users = Array.from(new Set((thisPreds || []).map((p: any) => p.user_id as string)))
+    if (!users.length) return NextResponse.json({ success: true, message: 'No scored picks', sent: 0 })
+
+    // At most one result push per user per 8 hours
+    const recent = await recentlySent(supabase, users, 'results', 8)
+    const targets = users.filter((u) => !recent.has(u))
+    if (!targets.length) return NextResponse.json({ success: true, message: 'Already notified', sent: 0 })
+
+    // "Their day": every match from 18h ago to 10h ahead
+    const now = Date.now()
+    const { data: dayMatches } = await supabase
       .from('matches')
-      .select('*')
-      .eq('id', match_id)
-      .single();
-    if (matchError || !match) {
-      return NextResponse.json({ error: 'Match not found', match_id }, { status: 404 });
-    }
-    if (!ACTIVE_COMPETITIONS.includes(match.competition)) {
-      return NextResponse.json({
-        success: true,
-        message: 'Notifications skipped — ' + match.competition + ' not active for notifications yet',
-        sent: 0,
-      });
-    }
-    const meta = COMPETITION_META[match.competition] || { emoji: '⚽', label: match.competition, color: '#8B5CF6' }
-    const headerEmoji = meta.emoji
+      .select('id, home_team, away_team, home_score, away_score, status, competition')
+      .in('competition', ENABLED)
+      .gte('kickoff', utcStamp(now - 18 * 3600 * 1000))
+      .lte('kickoff', utcStamp(now + 10 * 3600 * 1000))
+    const mById = new Map<number, any>((dayMatches || []).map((m: any) => [m.id, m]))
 
-    const { data: predictionsRaw, error: predError } = await supabaseAdmin
+    const { data: preds } = await supabase
       .from('predictions')
-      .select('*')
-      .eq('match_id', match_id)
-      .eq('prediction_processed', true);
-    const predictions = predictionsRaw || [];
-    if (predictions.length === 0) {
-      return NextResponse.json({
-        success: true,
-        message: 'No processed predictions',
-        sent: 0,
-        debug: { match_id, pred_count: 0, error: predError?.message }
-      });
+      .select('user_id, match_id, predicted_outcome, points_earned, prediction_processed')
+      .in('user_id', targets)
+      .in('match_id', Array.from(mById.keys()))
+
+    const byUser = new Map<string, any[]>()
+    for (const p of preds || []) {
+      if (!byUser.has(p.user_id)) byUser.set(p.user_id, [])
+      byUser.get(p.user_id)!.push(p)
     }
 
-    // ── Send web push notifications ──
-    const origin = process.env.NEXT_PUBLIC_SITE_URL || 'https://flipseer.com';
-    let pushSent = 0;
-    try {
-      const pushRes = await fetch(origin + '/api/push/send', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'authorization': `Bearer ${process.env.CRON_SECRET || ''}`,
-        },
-        body: JSON.stringify({
-          title: `${headerEmoji} ${meta.label} Result`,
-          body: `${match.home_team} ${match.home_score}–${match.away_score} ${match.away_team} · See how you scored`,
-          url: `https://flipseer.com/results`,
-        }),
-      });
-      if (pushRes.ok) {
-        const pushData = await pushRes.json();
-        pushSent = pushData.sent || 0;
+    const messages = new Map<string, { title: string; body: string; url: string }>()
+    for (const [userId, list] of Array.from(byUser.entries())) {
+      // Wait if any pick today is still to be played or scored
+      const pending = list.some((p) => {
+        const m = mById.get(p.match_id)
+        return m && m.status !== 'completed' && m.status !== 'cancelled'
+      })
+      if (pending) continue
+
+      const settled = list.filter((p) => mById.get(p.match_id)?.status === 'completed' && p.prediction_processed)
+      if (!settled.length) continue
+
+      let correct = 0, pts = 0
+      for (const p of settled) {
+        const m = mById.get(p.match_id)
+        if (p.predicted_outcome === winnerOf(m.home_score ?? 0, m.away_score ?? 0)) correct++
+        pts += p.points_earned ?? 0
       }
-    } catch (e: any) {
-      console.error('Push send error:', e.message);
+
+      if (settled.length === 1) {
+        const m = mById.get(settled[0].match_id)
+        messages.set(userId, {
+          title: `${m.home_team} ${m.home_score ?? 0}–${m.away_score ?? 0} ${m.away_team}`,
+          body: correct
+            ? `You called it!${pts > 0 ? ` +${pts} pts.` : ''} Tap to see your record.`
+            : "Not this time, but it's on your permanent record.",
+          url: `/matches/${slugify(m.home_team)}-vs-${slugify(m.away_team)}`,
+        })
+      } else {
+        messages.set(userId, {
+          title: '🏆 Your results are in',
+          body: `${correct} of ${settled.length} correct today${pts > 0 ? ` · +${pts} pts` : ''}. Tap to see your record.`,
+          url: '/predict',
+        })
+      }
     }
 
-    return NextResponse.json({
-      success: true,
-      message: 'Push notifications sent',
-      push_sent: pushSent,
-      total_predictions: predictions.length,
-    });
-
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    const result = await sendPushToUsers(
+      supabase,
+      Array.from(messages.keys()),
+      { title: 'Flipseer', body: 'Your results are in.', tag: 'flipseer-results' },
+      (userId) => messages.get(userId),
+      'results'
+    )
+    return NextResponse.json({ success: true, ...result, waiting: targets.length - messages.size })
+  } catch (e: any) {
+    console.error('notify-result error:', e?.message)
+    return NextResponse.json({ error: 'Server error' }, { status: 500 })
   }
 }
