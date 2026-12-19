@@ -19,6 +19,7 @@ export const metadata: Metadata = {
   creator: 'Flipseer',
   publisher: 'Flipseer',
   metadataBase: new URL('https://flipseer.com'),
+  alternates: { canonical: './' },
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
