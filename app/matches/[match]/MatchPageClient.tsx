@@ -232,6 +232,7 @@ function SoftAuthPredict({ match, home, away, slug }: { match: any; home: string
       setLocked(true);
       setLockedOutcome(outcome);
       setShowModal(false);
+      try { window.dispatchEvent(new Event('flipseer:prediction-saved')); } catch (_) {}
       try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
     } else {
       setSubmitError(data.error || 'Failed to save. Try again.');
