@@ -30,7 +30,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/track-record`,         priority: 0.8,  changeFrequency: 'daily'  },
   ].map((p) => ({ ...p, lastModified: now })) as MetadataRoute.Sitemap
 
-  // Fetch ALL matches with slugs, 1000 rows per page (PostgREST cap), no fixed ceiling
+  // Only matches worth crawling: last 14 days of results + everything in the next 14 days.
+  // (The full archive stays reachable by links; listing ~1,700 thin pages made Google ignore the sitemap.)
+  const stamp = (ms: number) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ')
+  const DAY = 24 * 60 * 60 * 1000
+  const from = stamp(Date.now() - 14 * DAY)
+  const to = stamp(Date.now() + 14 * DAY)
+
   type MatchRow = {
     slug: string | null
     competition: string | null
@@ -40,11 +46,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
   const allMatches: MatchRow[] = []
   const PAGE = 1000
-  for (let page = 0; page < 50; page++) {
+  for (let page = 0; page < 5; page++) {
     const { data, error } = await supabase
       .from('matches')
       .select('slug, competition, kickoff, status, updated_at')
       .not('slug', 'is', null)
+      .gte('kickoff', from)
+      .lte('kickoff', to)
       .order('kickoff', { ascending: false })
       .order('slug', { ascending: true })
       .range(page * PAGE, page * PAGE + PAGE - 1)
@@ -83,7 +91,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       url: `${base}/matches/${slug}`,
       lastModified,
       changeFrequency:
-        m.status === 'completed' ? 'monthly' :
+        m.status === 'completed' ? 'weekly' :
         m.status === 'live' ? 'hourly' : 'daily',
       priority,
     })
@@ -97,7 +105,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     .not('username', 'is', null)
     .gte('prediction_count', 3)
     .order('total_points', { ascending: false })
-    .limit(500)
+    .limit(100)
 
   const profilePages: MetadataRoute.Sitemap = (profiles ?? [])
     .filter((p) => p.username)
