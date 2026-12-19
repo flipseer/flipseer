@@ -1,8 +1,10 @@
 {
+  "id": "/predict",
   "name": "Flipseer — Football Reputation",
   "short_name": "Flipseer",
   "description": "Predict football matches. Build your permanent reputation. Represent your nation. Free forever.",
-  "start_url": "/predict",
+  "start_url": "/predict?source=pwa",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#02081F",
   "theme_color": "#02081F",
