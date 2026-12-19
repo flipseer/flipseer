@@ -1,88 +1,105 @@
-const CACHE_NAME = 'flipseer-v1';
-const STATIC_ASSETS = [
-  '/',
-  '/predict',
-  '/leaderboard',
-  '/nations',
-  '/manifest.json',
-];
+const CACHE_NAME = 'flipseer-v2';
+const OFFLINE_URL = '/offline';
+const PRECACHE = ['/', '/predict', OFFLINE_URL, '/manifest.json'];
+const MAX_PAGES = 30;
 
-// Install — cache static assets
+// Install: cache the basics. One failing URL must not break the install.
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(STATIC_ASSETS);
-    })
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.all(PRECACHE.map((u) => cache.add(u).catch(() => null)))
+    )
   );
   self.skipWaiting();
 });
 
-// Activate — clean old caches
+// Activate: remove old caches
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(
-        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
-      )
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
     )
   );
   self.clients.claim();
 });
 
-// Fetch — network first, cache fallback
-self.addEventListener('fetch', (event) => {
-  // Only handle GET requests
-  if (event.request.method !== 'GET') return;
+async function trimCache(cache) {
+  const keys = await cache.keys();
+  const pages = keys.filter((r) => !new URL(r.url).pathname.startsWith('/_next/') && !new URL(r.url).pathname.startsWith('/icons/'));
+  if (pages.length > MAX_PAGES) {
+    await Promise.all(pages.slice(0, pages.length - MAX_PAGES).map((r) => cache.delete(r)));
+  }
+}
 
-  // Skip API routes and Supabase calls
-  const url = new URL(event.request.url);
-  if (
-    url.pathname.startsWith('/api/') ||
-    url.hostname.includes('supabase') ||
-    url.hostname.includes('posthog')
-  ) return;
+// Fetch: network first. Pages fall back to cache, then the offline page.
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/')) return;
+
+  const isNav = req.mode === 'navigate';
+  const isStatic = url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/icons/');
+  if (!isNav && !isStatic) return;
 
   event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        // Cache successful responses
-        if (response.status === 200) {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+    fetch(req)
+      .then((res) => {
+        if (res.status === 200) {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone).then(() => trimCache(cache)));
         }
-        return response;
+        return res;
       })
-      .catch(() => {
-        // Fallback to cache when offline
-        return caches.match(event.request).then((cached) => {
-          return cached || caches.match('/');
-        });
+      .catch(async () => {
+        const cached = await caches.match(req);
+        if (cached) return cached;
+        if (isNav) {
+          const offline = await caches.match(OFFLINE_URL);
+          if (offline) return offline;
+        }
+        return Response.error();
       })
   );
 });
 
-// ── PUSH NOTIFICATION HANDLER ──
+// Push notifications
 self.addEventListener('push', (event) => {
-  if (!event.data) return;
-  
-  const data = JSON.parse(event.data.text());
-  
+  let data = {};
+  try {
+    data = event.data ? JSON.parse(event.data.text()) : {};
+  } catch (_) {
+    data = { title: 'Flipseer', body: event.data ? event.data.text() : '' };
+  }
+
   event.waitUntil(
-    self.registration.showNotification(data.title, {
-      body: data.body,
+    self.registration.showNotification(data.title || 'Flipseer', {
+      body: data.body || '',
       icon: data.icon || '/icons/icon-192x192.png',
       badge: data.badge || '/icons/icon-96x96.png',
       tag: data.tag || 'flipseer',
       requireInteraction: false,
-      data: { url: data.url || 'https://flipseer.com/predict' },
+      data: { url: data.url || '/predict' },
     })
   );
 });
 
-// ── NOTIFICATION CLICK HANDLER ──
+// Tapping a notification focuses an open tab, or opens the page
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const target = new URL(event.notification.data?.url || '/predict', self.location.origin).href;
+
   event.waitUntil(
-    clients.openWindow(event.notification.data?.url || 'https://flipseer.com/predict')
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      for (const c of list) {
+        if ('focus' in c && c.url.startsWith(self.location.origin)) {
+          if ('navigate' in c) c.navigate(target);
+          return c.focus();
+        }
+      }
+      return clients.openWindow(target);
+    })
   );
 });
