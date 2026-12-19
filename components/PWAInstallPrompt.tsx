@@ -1,59 +1,117 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
+const DISMISS_KEY = 'pwa_dismissed';
+const HAS_PREDICTED_KEY = 'flipseer_has_predicted';
+const DISMISS_DAYS = 14;
+
+// Anonymous product event for Google Analytics (no-op if GA has not loaded)
+function track(name: string) {
+  try {
+    const w = window as any;
+    if (typeof w.gtag === 'function') w.gtag('event', name);
+  } catch (_) {}
+}
+
+function isIosSafari() {
+  const ua = window.navigator.userAgent;
+  const iOS = /iPad|iPhone|iPod/.test(ua);
+  const webkit = /WebKit/.test(ua) && !/CriOS|FxiOS|EdgiOS/.test(ua);
+  return iOS && webkit;
+}
+
 export default function PWAInstallPrompt() {
-  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [showPrompt, setShowPrompt] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
-  const [installed, setInstalled] = useState(false);
+  const deferred = useRef<BeforeInstallPromptEvent | null>(null);
+  const [show, setShow] = useState(false);
+  const [ios, setIos] = useState(false);
 
   useEffect(() => {
-    // Check if already dismissed within last 7 days
-    const alreadyDismissed = localStorage.getItem('pwa_dismissed');
-    if (alreadyDismissed && Date.now() - Number(alreadyDismissed) < 7 * 24 * 60 * 60 * 1000) return;
+    // Already installed or running as an app
+    if (window.matchMedia('(display-mode: standalone)').matches) return;
+    if ((window.navigator as any).standalone) return;
 
-    // Check if already running as PWA
-    if (window.matchMedia('(display-mode: standalone)').matches) {
-      setInstalled(true);
-      return;
-    }
+    // Dismissed recently
+    try {
+      const d = localStorage.getItem(DISMISS_KEY);
+      if (d && Date.now() - Number(d) < DISMISS_DAYS * 24 * 60 * 60 * 1000) return;
+    } catch (_) {}
 
-    // Listen for install prompt
-    const handler = (e: Event) => {
-      e.preventDefault();
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
-      // Show after 8 seconds — user has engaged with the site
-      setTimeout(() => setShowPrompt(true), 8000);
+    const iosSafari = isIosSafari();
+    setIos(iosSafari);
+
+    const maybeShow = (delayMs: number) => {
+      // Android/desktop need the browser's install event; iPhone Safari uses manual steps
+      setTimeout(() => {
+        if (deferred.current || iosSafari) {
+          setShow(true);
+          track('pwa_prompt_shown');
+        }
+      }, delayMs);
     };
 
-    window.addEventListener('beforeinstallprompt', handler);
-    return () => window.removeEventListener('beforeinstallprompt', handler);
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      deferred.current = e as BeforeInstallPromptEvent;
+    };
+
+    // The right moment: right after the user saves a prediction
+    const onPredictionSaved = () => {
+      try { localStorage.setItem(HAS_PREDICTED_KEY, '1'); } catch (_) {}
+      maybeShow(5000);
+    };
+
+    const onInstalled = () => {
+      setShow(false);
+      track('pwa_installed');
+    };
+
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('flipseer:prediction-saved', onPredictionSaved);
+    window.addEventListener('appinstalled', onInstalled);
+
+    // Returning users who have predicted before see it once, after they settle in
+    let returning: ReturnType<typeof setTimeout> | undefined;
+    try {
+      if (localStorage.getItem(HAS_PREDICTED_KEY) === '1') {
+        returning = setTimeout(() => {
+          if (deferred.current || iosSafari) {
+            setShow(true);
+            track('pwa_prompt_shown');
+          }
+        }, 15000);
+      }
+    } catch (_) {}
+
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('flipseer:prediction-saved', onPredictionSaved);
+      window.removeEventListener('appinstalled', onInstalled);
+      if (returning) clearTimeout(returning);
+    };
   }, []);
 
   const handleInstall = async () => {
-    if (!deferredPrompt) return;
-    await deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    if (outcome === 'accepted') {
-      setInstalled(true);
-      setShowPrompt(false);
-    }
-    setDeferredPrompt(null);
+    const p = deferred.current;
+    if (!p) return;
+    await p.prompt();
+    const { outcome } = await p.userChoice;
+    track(outcome === 'accepted' ? 'pwa_install_accepted' : 'pwa_install_declined');
+    deferred.current = null;
+    setShow(false);
   };
 
   const handleDismiss = () => {
-    setShowPrompt(false);
-    setDismissed(true);
-    // Expires after 7 days — will show again after that
-    localStorage.setItem('pwa_dismissed', String(Date.now()));
+    setShow(false);
+    track('pwa_prompt_dismissed');
+    try { localStorage.setItem(DISMISS_KEY, String(Date.now())); } catch (_) {}
   };
 
-  if (!showPrompt || dismissed || installed) return null;
+  if (!show) return null;
 
   return (
     <>
@@ -66,13 +124,13 @@ export default function PWAInstallPrompt() {
         backgroundColor: '#0D2B14',
         borderTop: '2px solid #2E9E5E',
         padding: '16px 20px',
+        paddingBottom: 'calc(16px + env(safe-area-inset-bottom, 0px))',
         display: 'flex', alignItems: 'center',
         justifyContent: 'space-between', gap: 12,
         boxShadow: '0 -4px 24px rgba(0,0,0,0.4)',
         animation: 'slideUp 0.4s ease',
         flexWrap: 'wrap',
       }}>
-        {/* Left — icon + text */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 200 }}>
           <div style={{
             width: 44, height: 44, borderRadius: 10,
@@ -84,15 +142,16 @@ export default function PWAInstallPrompt() {
           </div>
           <div>
             <div style={{ fontSize: 14, fontWeight: 700, color: 'white', marginBottom: 2 }}>
-              Add to Home Screen
+              Your pick is locked in. Keep Flipseer one tap away.
             </div>
             <div style={{ fontSize: 12, color: '#8895A3' }}>
-              Instant predictions during live matches
+              {ios
+                ? 'Tap Share, then "Add to Home Screen".'
+                : 'Add it to your home screen for quick picks and results.'}
             </div>
           </div>
         </div>
 
-        {/* Right — buttons */}
         <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
           <button onClick={handleDismiss} style={{
             backgroundColor: 'transparent', color: '#6B7280',
@@ -100,16 +159,18 @@ export default function PWAInstallPrompt() {
             padding: '8px 14px', fontSize: 13, cursor: 'pointer',
             fontWeight: 600,
           }}>
-            Not now
+            {ios ? 'Got it' : 'Not now'}
           </button>
-          <button onClick={handleInstall} style={{
-            backgroundColor: '#2E9E5E', color: 'white',
-            border: 'none', borderRadius: 8,
-            padding: '8px 16px', fontSize: 13, cursor: 'pointer',
-            fontWeight: 700, boxShadow: '0 0 16px rgba(46,158,94,0.4)',
-          }}>
-            Install →
-          </button>
+          {!ios && (
+            <button onClick={handleInstall} style={{
+              backgroundColor: '#2E9E5E', color: 'white',
+              border: 'none', borderRadius: 8,
+              padding: '8px 16px', fontSize: 13, cursor: 'pointer',
+              fontWeight: 700, boxShadow: '0 0 16px rgba(46,158,94,0.4)',
+            }}>
+              Install →
+            </button>
+          )}
         </div>
       </div>
     </>
