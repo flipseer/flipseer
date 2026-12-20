@@ -2,8 +2,8 @@ import type { Metadata } from 'next'
 import { createClient } from '@supabase/supabase-js'
 
 export const metadata: Metadata = {
-  title: 'Ghana Premier League Predictions 2026/27 | GPL Match Predictions | Flipseer',
-  description: 'Predict every Ghana Premier League 2026/27 match before kickoff. Asante Kotoko, Hearts of Oak, Medeama, Aduana Stars and more. Build your Ghana football reputation. Free forever.',
+  title: 'Ghana Premier League Predictions 2026/27 | Flipseer',
+  description: 'Free Ghana league predictions: pick every GPL match before kickoff. Asante Kotoko, Hearts of Oak, Medeama and more. No betting, free forever.',
   keywords: 'Ghana Premier League predictions, GPL predictions 2026, Ghana football prediction, Asante Kotoko predictions, Hearts of Oak predictions',
   alternates: { canonical: 'https://flipseer.com/ghana-premier-league' },
   openGraph: {
@@ -73,8 +73,8 @@ export default async function GhanaPremierLeaguePage() {
           Ghana Premier League Predictions 2026/27
         </h1>
         <p style={{ color: '#9CA3AF', fontSize: '15px', maxWidth: '540px', margin: '0 auto 16px', lineHeight: 1.7 }}>
-          Predict every Ghana Premier League match before kickoff. Asante Kotoko vs Hearts of Oak,
-          Medeama, Aduana Stars and all GPL clubs. Build your permanent Ghana football reputation on Flipseer.
+          Free Ghana league predictions. Pick the winner and score of every Ghana Premier League match before kickoff,
+          from Asante Kotoko vs Hearts of Oak to Medeama, Aduana Stars and all GPL clubs. No betting, ever.
         </p>
         <div style={{ display: 'inline-block', backgroundColor: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.4)', borderRadius: '999px', padding: '5px 16px', marginBottom: '20px' }}>
           <span style={{ fontSize: '12px', color: '#F59E0B', fontWeight: 'bold' }}>🇬🇭 Ghana PL 2026/27 · Season live now</span>
@@ -194,6 +194,22 @@ export default async function GhanaPremierLeaguePage() {
           ))}
         </div>
 
+        {/* FAQ */}
+        <div style={{ marginBottom: '32px' }}>
+          <h2 style={{ fontFamily: 'Georgia, serif', fontSize: '22px', marginBottom: '16px' }}>Ghana Premier League Predictions: FAQ</h2>
+          {[
+            { q: 'How do I predict Ghana Premier League matches?', a: 'Open the Predict page, choose Ghana PL, pick the match outcome and your score, and set your confidence. It takes a few seconds per match.' },
+            { q: 'When do my predictions lock?', a: 'At kickoff. Once a Ghana PL match starts, your prediction is locked permanently, so your record is an honest one.' },
+            { q: 'Is this betting?', a: 'No. Flipseer is free forever and there is no betting and no money involved. You earn reputation points for correct calls.' },
+            { q: 'Can I play Ghana PL predictions with my friends?', a: 'Yes. Create a private league, share the invite link on WhatsApp, and compete on the same Ghana PL matches.' },
+          ].map(({ q, a }) => (
+            <div key={q} style={{ marginBottom: '16px' }}>
+              <h3 style={{ fontSize: '15px', fontWeight: 700, margin: '0 0 4px' }}>{q}</h3>
+              <p style={{ fontSize: '13px', color: '#9CA3AF', lineHeight: 1.7, margin: 0 }}>{a}</p>
+            </div>
+          ))}
+        </div>
+
         {/* INTERNAL LINKS */}
         <div style={{ borderTop: '1px solid #1A3A1A', paddingTop: '24px' }}>
           <h2 style={{ fontFamily: 'Georgia, serif', fontSize: '20px', marginBottom: '14px' }}>More on Flipseer</h2>
@@ -202,7 +218,6 @@ export default async function GhanaPremierLeaguePage() {
               { href: '/premier-league', label: '🏴󠁧󠁢󠁥󠁮󠁧󠁿 Premier League' },
               { href: '/ucl', label: '⭐ Champions League' },
               { href: '/indian-super-league', label: '🇮🇳 Indian Super League' },
-              { href: '/ghana', label: '🇬🇭 Ghana Nation Page' },
               { href: '/leaderboard', label: '🏆 Leaderboard' },
               { href: '/groups', label: '👥 Private Leagues' },
               { href: '/nations', label: '🌍 Nation Battle' },
