@@ -83,14 +83,17 @@ async function postToFacebook(text: string): Promise<boolean> {
 }
 
 export async function GET(request: NextRequest) {
+  // Auth: CRON_SECRET only (Authorization: Bearer, x-cron-secret header, or ?secret=).
+  // x-vercel-cron-signature / user-agent checks are spoofable and are NOT trusted.
+  const expected = process.env.CRON_SECRET
   const authHeader = request.headers.get('authorization')
-  const secretParam = request.nextUrl.searchParams.get('secret')
-  const isVercelCron = request.headers.get('x-vercel-cron-signature') !== null
-    || request.headers.get('user-agent')?.includes('vercel')
-  const isAuthorized = authHeader === `Bearer ${process.env.CRON_SECRET}`
-    || secretParam === process.env.CRON_SECRET
-    || isVercelCron
-  if (!isAuthorized) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const provided =
+    (authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null) ??
+    request.headers.get('x-cron-secret') ??
+    request.nextUrl.searchParams.get('secret')
+  if (!expected || provided !== expected) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
 
   const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
