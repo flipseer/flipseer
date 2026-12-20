@@ -63,9 +63,15 @@ async function sendTelegram(text: string) {
 }
 
 export async function GET(req: NextRequest) {
-  const secret = req.headers.get('x-cron-secret') ?? new URL(req.url).searchParams.get('secret');
-  const isVercelCron = req.headers.get('x-vercel-cron-signature') !== null;
-  if (secret !== process.env.CRON_SECRET && !isVercelCron) {
+  // Auth: CRON_SECRET only (x-cron-secret header, Authorization: Bearer, or ?secret=).
+  // x-vercel-cron-signature / user-agent checks are spoofable and are NOT trusted.
+  const expected = process.env.CRON_SECRET;
+  const authHeader = req.headers.get('authorization');
+  const provided =
+    req.headers.get('x-cron-secret') ??
+    (authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null) ??
+    new URL(req.url).searchParams.get('secret');
+  if (!expected || provided !== expected) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
