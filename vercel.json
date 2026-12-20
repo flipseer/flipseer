@@ -47,10 +47,6 @@
     {
       "path": "/api/telegram/matchday",
       "schedule": "*/30 * * * *"
-    },
-    {
-      "path": "/api/telegram/prematch",
-      "schedule": "*/15 * * * *"
     }
   ]
 }
