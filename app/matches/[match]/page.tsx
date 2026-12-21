@@ -138,17 +138,37 @@ export default async function MatchPage({ params }: Props) {
     .limit(5);
   h2hMatches = h2hData || [];
 
+  // Next matches to predict (same competition first, then any competition).
+  // Shown as the "predict the next match" card on finished/live pages and as
+  // "More Upcoming Matches" on every page (internal linking).
   let relatedMatches: { slug: string; home_team: string; away_team: string; kickoff: string | null }[] = [];
-  if (match.competition?.includes('Liga 1')) {
+  const recentCutoff = new Date(Date.now() - 3 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19);
+
+  if (match.competition) {
     const { data: related } = await supabase
       .from('matches')
       .select('slug, home_team, away_team, kickoff')
-      .ilike('competition', '%Liga 1%')
+      .eq('competition', match.competition)
       .neq('slug', slug)
+      .not('slug', 'is', null)
       .in('status', ['upcoming', 'live'])
+      .gte('kickoff', recentCutoff)
       .order('kickoff', { ascending: true })
       .limit(4);
     relatedMatches = related || [];
+  }
+
+  if (relatedMatches.length === 0) {
+    const { data: relatedAny } = await supabase
+      .from('matches')
+      .select('slug, home_team, away_team, kickoff')
+      .neq('slug', slug)
+      .not('slug', 'is', null)
+      .in('status', ['upcoming', 'live'])
+      .gte('kickoff', recentCutoff)
+      .order('kickoff', { ascending: true })
+      .limit(4);
+    relatedMatches = relatedAny || [];
   }
 
   const kickoffUtc = match.kickoff
