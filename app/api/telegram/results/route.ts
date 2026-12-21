@@ -20,6 +20,16 @@ function slugify(str: string) {
     .replace(/^-|-$/g, '');
 }
 
+// Telegram HTML parse mode breaks on raw & < > in names
+function esc(str: string) {
+  return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+// DB stores kickoff as UTC 'YYYY-MM-DD HH:MM:SS'
+function stamp(d: Date) {
+  return d.toISOString().replace('T', ' ').slice(0, 19);
+}
+
 const COMP_EMOJI: { [k: string]: string } = {
   'EPL 2026/27': '🏴󠁧󠁢󠁥󠁮󠁧󠁿',
   'UCL 2026/27': '⭐',
@@ -45,7 +55,7 @@ const ACTIVE_COMPETITIONS = new Set([
   'ISL 2026/27',
 ]);
 
-async function sendTelegram(text: string) {
+async function sendTelegram(text: string, buttons: { text: string; url: string }[]) {
   const res = await fetch(
     `https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`,
     {
@@ -55,7 +65,8 @@ async function sendTelegram(text: string) {
         chat_id: CHANNEL,
         text,
         parse_mode: 'HTML',
-        disable_web_page_preview: false,
+        disable_web_page_preview: true,
+        reply_markup: { inline_keyboard: buttons.map((b) => [b]) },
       }),
     }
   );
@@ -76,11 +87,11 @@ export async function GET(req: NextRequest) {
   }
 
   // Only look at matches completed in the last 24 hours
-  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const since = stamp(new Date(Date.now() - 24 * 60 * 60 * 1000));
 
   const { data: matches, error } = await supabase
     .from('matches')
-    .select('id, home_team, away_team, competition, home_score, away_score, tg_result_posted, kickoff')
+    .select('id, home_team, away_team, competition, home_score, away_score, tg_result_posted, kickoff, slug')
     .in('status', ['finished', 'completed'])
     .eq('tg_result_posted', false)
     .not('home_score', 'is', null)
@@ -104,72 +115,119 @@ export async function GET(req: NextRequest) {
       continue;
     }
 
-    const { data: preds } = await supabase
-      .from('predictions')
-      .select('predicted_outcome, points_earned, prediction_processed')
-      .eq('match_id', match.id);
+    try {
+      const { data: preds } = await supabase
+        .from('predictions')
+        .select('predicted_outcome, points_earned, prediction_processed')
+        .eq('match_id', match.id);
 
-    const total = preds?.length || 0;
-    let homeW = 0, draw = 0, awayW = 0;
-    (preds || []).forEach((p: any) => {
-      if (p.predicted_outcome === 'home') homeW++;
-      else if (p.predicted_outcome === 'draw') draw++;
-      else if (p.predicted_outcome === 'away') awayW++;
-    });
+      const total = preds?.length || 0;
+      let homeW = 0, draw = 0, awayW = 0;
+      (preds || []).forEach((p: any) => {
+        if (p.predicted_outcome === 'home') homeW++;
+        else if (p.predicted_outcome === 'draw') draw++;
+        else if (p.predicted_outcome === 'away') awayW++;
+      });
 
-    const homePct = total > 0 ? Math.round((homeW / total) * 100) : 0;
-    const drawPct = total > 0 ? Math.round((draw  / total) * 100) : 0;
-    const awayPct = total > 0 ? Math.round((awayW / total) * 100) : 0;
+      const homePct = total > 0 ? Math.round((homeW / total) * 100) : 0;
+      const drawPct = total > 0 ? Math.round((draw  / total) * 100) : 0;
+      const awayPct = total > 0 ? Math.round((awayW / total) * 100) : 0;
 
-    const hs = match.home_score ?? 0;
-    const as_ = match.away_score ?? 0;
-    let actualResult = '';
-    if (hs > as_)      actualResult = 'home';
-    else if (as_ > hs) actualResult = 'away';
-    else               actualResult = 'draw';
+      const hs = match.home_score ?? 0;
+      const as_ = match.away_score ?? 0;
+      let actualResult = '';
+      if (hs > as_)      actualResult = 'home';
+      else if (as_ > hs) actualResult = 'away';
+      else               actualResult = 'draw';
 
-    let communityCall = '';
-    let communityPct = 0;
-    if (homeW >= draw && homeW >= awayW) { communityCall = 'home'; communityPct = homePct; }
-    else if (awayW >= draw)              { communityCall = 'away'; communityPct = awayPct; }
-    else                                 { communityCall = 'draw'; communityPct = drawPct; }
+      const calledCount = actualResult === 'home' ? homeW : actualResult === 'away' ? awayW : draw;
 
-    const calledIt = communityCall === actualResult;
-    const callLabel = actualResult === 'home'
-      ? `${match.home_team} Win`
-      : actualResult === 'away'
-      ? `${match.away_team} Win`
-      : 'Draw';
-    const communityLabel = communityCall === 'home'
-      ? `${match.home_team} Win`
-      : communityCall === 'away'
-      ? `${match.away_team} Win`
-      : 'Draw';
+      let communityCall = '';
+      let communityPct = 0;
+      if (homeW >= draw && homeW >= awayW) { communityCall = 'home'; communityPct = homePct; }
+      else if (awayW >= draw)              { communityCall = 'away'; communityPct = awayPct; }
+      else                                 { communityCall = 'draw'; communityPct = drawPct; }
 
-    const flag = COMP_EMOJI[match.competition] || '⚽';
-    const comp = COMP_SHORT[match.competition] || match.competition;
-    const slug = slugify(match.home_team) + '-vs-' + slugify(match.away_team);
-    const url  = `https://flipseer.com/matches/${slug}`;
+      const home = esc(match.home_team);
+      const away = esc(match.away_team);
 
-    let predLine = '';
-    if (total > 0) {
-      predLine =
-        `\n🔮 <b>Community predicted:</b> ${communityLabel} (${communityPct}%)\n` +
-        (calledIt ? `✅ <b>Community called it!</b>` : `❌ Community got it wrong`);
-    }
+      const calledIt = communityCall === actualResult;
+      const callLabel = actualResult === 'home' ? `${home} Win` : actualResult === 'away' ? `${away} Win` : 'Draw';
+      const communityLabel = communityCall === 'home' ? `${home} Win` : communityCall === 'away' ? `${away} Win` : 'Draw';
 
-    const text =
-      `${flag} <b>FULL TIME · ${comp}</b>\n\n` +
-      `⚽ <b>${match.home_team} ${hs} – ${as_} ${match.away_team}</b>\n` +
-      `🏁 Result: <b>${callLabel}</b>${predLine}\n\n` +
-      `👀 Who called it? → ${url}\n\n` +
-      `<i>#Flipseer #${comp.replace(/\s/g, '')} #Football</i>`;
+      const flag = COMP_EMOJI[match.competition] || '⚽';
+      const comp = COMP_SHORT[match.competition] || match.competition;
+      const slug = match.slug || (slugify(match.home_team) + '-vs-' + slugify(match.away_team));
+      const url  = `https://flipseer.com/matches/${slug}`;
 
-    const result = await sendTelegram(text);
+      let predLine = '';
+      if (total > 0) {
+        predLine =
+          `\n🔮 <b>Community predicted:</b> ${communityLabel} (${communityPct}%)\n` +
+          (calledIt ? `✅ <b>Community called it!</b>` : `❌ Community got it wrong`) +
+          `\n🎯 <b>${calledCount} of ${total}</b> forecaster${total !== 1 ? 's' : ''} called it`;
+      }
 
-    if (result.ok) {
-      await supabase.from('matches').update({ tg_result_posted: true }).eq('id', match.id);
-      posted.push(match.id);
+      // Top scorer of the match (only once points have been processed)
+      let topLine = '';
+      try {
+        const { data: top } = await supabase
+          .from('predictions')
+          .select('points_earned, profiles(username)')
+          .eq('match_id', match.id)
+          .gt('points_earned', 0)
+          .order('points_earned', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        const prof: any = top && (Array.isArray((top as any).profiles) ? (top as any).profiles[0] : (top as any).profiles);
+        if (top && prof?.username) {
+          topLine = `\n🏅 <b>Top call:</b> @${esc(prof.username)} +${(top as any).points_earned} pts`;
+        }
+      } catch (_) {}
+
+      // Next match in the same competition — gives readers something to do now
+      let nextLine = '';
+      const buttons: { text: string; url: string }[] = [];
+      try {
+        const { data: next } = await supabase
+          .from('matches')
+          .select('home_team, away_team, kickoff, slug')
+          .eq('competition', match.competition)
+          .eq('status', 'upcoming')
+          .not('slug', 'is', null)
+          .gte('kickoff', stamp(new Date()))
+          .order('kickoff', { ascending: true })
+          .limit(1)
+          .maybeSingle();
+        if (next?.slug) {
+          const koIso = next.kickoff.endsWith('Z') ? next.kickoff : next.kickoff.replace(' ', 'T') + 'Z';
+          const when = new Date(koIso).toLocaleString('en-GB', {
+            day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC',
+          });
+          nextLine = `\n\n⚡ <b>Next up:</b> ${esc(next.home_team)} vs ${esc(next.away_team)} · ${when} UTC\nLock your pick before kickoff.`;
+          buttons.push({
+            text: `⚡ Predict ${next.home_team} vs ${next.away_team}`,
+            url: `https://flipseer.com/matches/${next.slug}`,
+          });
+        }
+      } catch (_) {}
+
+      buttons.push({ text: '👀 See who called it', url });
+
+      const text =
+        `${flag} <b>FULL TIME · ${esc(comp)}</b>\n\n` +
+        `⚽ <b>${home} ${hs} – ${as_} ${away}</b>\n` +
+        `🏁 Result: <b>${callLabel}</b>${predLine}${topLine}${nextLine}\n\n` +
+        `<i>#Flipseer #${comp.replace(/\s/g, '')} #Football</i>`;
+
+      const result = await sendTelegram(text, buttons);
+
+      if (result.ok) {
+        await supabase.from('matches').update({ tg_result_posted: true }).eq('id', match.id);
+        posted.push(match.id);
+      }
+    } catch (_) {
+      // one failed post must not block the rest
     }
   }
 
