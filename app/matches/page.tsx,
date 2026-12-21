@@ -4,14 +4,52 @@ import Link from 'next/link';
 
 export const metadata: Metadata = {
   title: 'Football Match Predictions | Flipseer',
-  description: 'Community predictions for upcoming and recent football matches. See how Flipseer forecasters are calling EPL, UCL, World Cup and more.',
+  description:
+    'Free community predictions for upcoming and recent football matches: Premier League, Champions League, FA Cup, Liga 1, Ghana Premier League and Indian Super League.',
   alternates: { canonical: 'https://flipseer.com/matches' },
 };
 
-function statusLabel(status: string, kickoff: string) {
-  if (status === 'finished' || status === 'FT') return { text: 'FT', color: '#4B5563' };
-  if (status === 'live' || status === '1H' || status === '2H' || status === 'HT') return { text: 'LIVE', color: '#EF4444' };
-  const diff = new Date(kickoff).getTime() - Date.now();
+// Re-generate every 5 minutes so the list never shows stale fixtures.
+export const revalidate = 300;
+
+type MatchRow = {
+  id: number;
+  home_team: string;
+  away_team: string;
+  kickoff: string | null;
+  status: string | null;
+  home_score: number | null;
+  away_score: number | null;
+  competition: string | null;
+  slug: string | null;
+};
+
+// DB stores kickoff as UTC 'YYYY-MM-DD HH:MM:SS'
+function stamp(d: Date) {
+  return d.toISOString().replace('T', ' ').slice(0, 19);
+}
+
+function parseKickoff(kickoff: string | null): Date | null {
+  if (!kickoff) return null;
+  const iso = kickoff.endsWith('Z') ? kickoff : kickoff.replace(' ', 'T') + 'Z';
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+function isFinishedStatus(status: string | null) {
+  return status === 'completed' || status === 'finished' || status === 'FT';
+}
+
+function isLiveStatus(status: string | null) {
+  return status === 'live' || status === 'locked' || status === '1H' || status === '2H' || status === 'HT';
+}
+
+function statusLabel(m: MatchRow) {
+  if (isFinishedStatus(m.status)) return { text: 'FT', color: '#4B5563' };
+  if (isLiveStatus(m.status)) return { text: 'LIVE', color: '#EF4444' };
+  const ko = parseKickoff(m.kickoff);
+  if (!ko) return { text: '', color: '#6B7280' };
+  const diff = ko.getTime() - Date.now();
   if (diff <= 0) return { text: 'Starting', color: '#F59E0B' };
   const days = Math.floor(diff / 86400000);
   const hours = Math.floor((diff % 86400000) / 3600000);
@@ -19,52 +57,141 @@ function statusLabel(status: string, kickoff: string) {
   return { text: `in ${hours}h`, color: '#2E9E5E' };
 }
 
+function cleanComp(comp: string | null) {
+  return (comp || 'Other').replace(/ 202\d\/\d\d$/, '');
+}
+
+function groupByCompetition(rows: MatchRow[]) {
+  const grouped: Record<string, MatchRow[]> = {};
+  rows.forEach((m) => {
+    const comp = m.competition || 'Other';
+    if (!grouped[comp]) grouped[comp] = [];
+    grouped[comp].push(m);
+  });
+  return grouped;
+}
+
+const isEPLComp = (comp: string) => comp.includes('EPL');
+
 export default async function MatchesPage() {
   const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!
   );
 
-  // Get recent + upcoming matches that have predictions
-  const { data: matches } = await supabase
-    .from('matches')
-    .select('id, home_team, away_team, kickoff, status, home_score, away_score, competition, slug')
-    .not('slug', 'is', null)
-    .order('kickoff', { ascending: false })
-    .limit(60);
+  const now = Date.now();
+  const select = 'id, home_team, away_team, kickoff, status, home_score, away_score, competition, slug';
 
-  if (!matches || matches.length === 0) {
+  // Upcoming + live (soonest first). Includes matches that kicked off within the last 3 hours.
+  const { data: upcomingData } = await supabase
+    .from('matches')
+    .select(select)
+    .not('slug', 'is', null)
+    .neq('status', 'completed')
+    .neq('status', 'cancelled')
+    .gte('kickoff', stamp(new Date(now - 3 * 3600 * 1000)))
+    .order('kickoff', { ascending: true })
+    .limit(40);
+
+  // Recent results (last 14 days, newest first)
+  const { data: recentData } = await supabase
+    .from('matches')
+    .select(select)
+    .not('slug', 'is', null)
+    .eq('status', 'completed')
+    .gte('kickoff', stamp(new Date(now - 14 * 86400000)))
+    .order('kickoff', { ascending: false })
+    .limit(30);
+
+  const upcoming = (upcomingData || []) as MatchRow[];
+  const recent = (recentData || []) as MatchRow[];
+
+  if (upcoming.length === 0 && recent.length === 0) {
     return (
       <main style={{ backgroundColor: '#0D1F0F', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'white', fontFamily: 'Arial, sans-serif' }}>
         <div style={{ textAlign: 'center' }}>
           <div style={{ fontSize: 48, marginBottom: 16 }}>⚽</div>
-          <h1 style={{ fontSize: 24 }}>No matches yet</h1>
+          <h1 style={{ fontSize: 24 }}>No matches right now</h1>
+          <p style={{ color: '#6B7280', fontSize: 14 }}>New fixtures are added every week.</p>
         </div>
       </main>
     );
   }
 
-  // Get prediction counts per match
-  const matchIds = matches.map(m => m.id);
+  // Prediction counts per match
+  const matchIds = [...upcoming, ...recent].map((m) => m.id);
   const { data: predCounts } = await supabase
     .from('predictions')
     .select('match_id')
     .in('match_id', matchIds);
 
   const countMap: Record<string, number> = {};
-  (predCounts || []).forEach(p => {
+  (predCounts || []).forEach((p: any) => {
     countMap[p.match_id] = (countMap[p.match_id] || 0) + 1;
   });
 
-  // Group by competition
-  const grouped: Record<string, typeof matches> = {};
-  matches.forEach(m => {
-    const comp = m.competition || 'Other';
-    if (!grouped[comp]) grouped[comp] = [];
-    grouped[comp].push(m);
-  });
+  const renderRow = (m: MatchRow, comp: string) => {
+    if (!m.slug) return null;
+    const finished = isFinishedStatus(m.status);
+    const sl = statusLabel(m);
+    const predCount = countMap[m.id] || 0;
+    const ko = parseKickoff(m.kickoff);
+    return (
+      <Link
+        key={m.id}
+        href={`/matches/${m.slug}`}
+        style={{ display: 'flex', alignItems: 'center', gap: '12px', backgroundColor: '#0D2B14', border: '1px solid #1A3A1A', borderRadius: '12px', padding: '14px 16px', textDecoration: 'none', color: 'white' }}
+      >
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: '14px', fontWeight: 'bold', marginBottom: '4px' }}>
+            {m.home_team} vs {m.away_team}
+          </div>
+          <div style={{ fontSize: '11px', color: '#6B7280' }}>
+            {ko ? ko.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : ''}
+            {predCount > 0 && (
+              <span style={{ marginLeft: '8px', color: '#4B5563' }}>
+                · {predCount} prediction{predCount !== 1 ? 's' : ''}
+              </span>
+            )}
+          </div>
+        </div>
+        {finished ? (
+          <div style={{ textAlign: 'center', minWidth: '48px' }}>
+            <div style={{ fontSize: '16px', fontWeight: 'bold', color: 'white' }}>
+              {m.home_score ?? '-'}–{m.away_score ?? '-'}
+            </div>
+            <div style={{ fontSize: '9px', color: '#4B5563' }}>FT</div>
+          </div>
+        ) : (
+          <span style={{ fontSize: '11px', fontWeight: 'bold', color: sl.color, minWidth: '48px', textAlign: 'right' }}>
+            {sl.text}
+          </span>
+        )}
+        <span style={{ color: '#4B5563', fontSize: '14px' }}>›</span>
+      </Link>
+    );
+  };
 
-  const isEPLComp = (comp: string) => comp.includes('EPL');
+  const renderSection = (title: string, subtitle: string, rows: MatchRow[]) => {
+    if (rows.length === 0) return null;
+    const grouped = groupByCompetition(rows);
+    return (
+      <section style={{ marginBottom: '36px' }}>
+        <h2 style={{ fontFamily: 'Georgia, serif', fontSize: '20px', margin: '0 0 4px 0' }}>{title}</h2>
+        <p style={{ color: '#6B7280', fontSize: '12px', margin: '0 0 20px 0' }}>{subtitle}</p>
+        {Object.entries(grouped).map(([comp, compMatches]) => (
+          <div key={comp} style={{ marginBottom: '24px' }}>
+            <div style={{ fontSize: '10px', color: isEPLComp(comp) ? '#8B5CF6' : '#F59E0B', letterSpacing: 2, marginBottom: '12px', fontWeight: 600 }}>
+              {cleanComp(comp).toUpperCase()}
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {compMatches.map((m) => renderRow(m, comp))}
+            </div>
+          </div>
+        ))}
+      </section>
+    );
+  };
 
   return (
     <main style={{ backgroundColor: '#0D1F0F', minHeight: '100vh', fontFamily: 'Arial, sans-serif', color: 'white' }}>
@@ -73,53 +200,19 @@ export default async function MatchesPage() {
       <section style={{ background: 'linear-gradient(180deg, #1A0B2E 0%, #0D1F0F 100%)', padding: '40px 20px 24px', textAlign: 'center' }}>
         <div style={{ fontSize: '36px', marginBottom: '12px' }}>⚽</div>
         <h1 style={{ fontFamily: 'Georgia, serif', fontSize: '26px', marginBottom: '8px' }}>Match Predictions</h1>
-        <p style={{ color: '#6B7280', fontSize: '14px', maxWidth: '400px', margin: '0 auto' }}>
-          Community forecasts for every match. Locked before kickoff. No edits.
+        <p style={{ color: '#6B7280', fontSize: '14px', maxWidth: '420px', margin: '0 auto' }}>
+          Community forecasts for every match. Free. Locked at kickoff. No betting.
         </p>
+        <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', flexWrap: 'wrap', marginTop: '16px' }}>
+          <Link href="/premier-league" style={{ color: '#9CA3AF', fontSize: '12px', textDecoration: 'none', border: '1px solid #1A3A1A', borderRadius: '999px', padding: '6px 12px' }}>Premier League</Link>
+          <Link href="/ghana-premier-league" style={{ color: '#9CA3AF', fontSize: '12px', textDecoration: 'none', border: '1px solid #1A3A1A', borderRadius: '999px', padding: '6px 12px' }}>Ghana PL</Link>
+          <Link href="/indian-super-league" style={{ color: '#9CA3AF', fontSize: '12px', textDecoration: 'none', border: '1px solid #1A3A1A', borderRadius: '999px', padding: '6px 12px' }}>Indian Super League</Link>
+        </div>
       </section>
 
-      <div style={{ maxWidth: '600px', margin: '0 auto', padding: '0 16px 60px' }}>
-
-        {Object.entries(grouped).map(([comp, compMatches]) => (
-          <div key={comp} style={{ marginBottom: '28px' }}>
-            <div style={{ fontSize: '10px', color: isEPLComp(comp) ? '#8B5CF6' : '#F59E0B', letterSpacing: 2, marginBottom: '12px', fontWeight: 600 }}>
-              {comp.toUpperCase()}
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {compMatches.map(m => {
-                const isFinished = m.status === 'finished' || m.status === 'FT';
-                const accentColor = isEPLComp(comp) ? '#8B5CF6' : '#2E9E5E';
-                const sl = statusLabel(m.status, m.kickoff);
-                const predCount = countMap[m.id] || 0;
-                if (!m.slug) return null;
-                return (
-                  <Link key={m.id} href={`/matches/${m.slug}`}
-                    style={{ display: 'flex', alignItems: 'center', gap: '12px', backgroundColor: '#0D2B14', border: '1px solid #1A3A1A', borderRadius: '12px', padding: '14px 16px', textDecoration: 'none', color: 'white' }}>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ fontSize: '14px', fontWeight: 'bold', marginBottom: '4px' }}>
-                        {m.home_team} vs {m.away_team}
-                      </div>
-                      <div style={{ fontSize: '11px', color: '#6B7280' }}>
-                        {m.kickoff ? new Date(m.kickoff).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''}
-                        {predCount > 0 && <span style={{ marginLeft: '8px', color: '#4B5563' }}>· {predCount} prediction{predCount !== 1 ? 's' : ''}</span>}
-                      </div>
-                    </div>
-                    {isFinished ? (
-                      <div style={{ textAlign: 'center', minWidth: '48px' }}>
-                        <div style={{ fontSize: '16px', fontWeight: 'bold', color: 'white' }}>{m.home_score}–{m.away_score}</div>
-                        <div style={{ fontSize: '9px', color: '#4B5563' }}>FT</div>
-                      </div>
-                    ) : (
-                      <span style={{ fontSize: '11px', fontWeight: 'bold', color: sl.color, minWidth: '48px', textAlign: 'right' }}>{sl.text}</span>
-                    )}
-                    <span style={{ color: '#4B5563', fontSize: '14px' }}>›</span>
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-
+      <div style={{ maxWidth: '600px', margin: '0 auto', padding: '8px 16px 60px' }}>
+        {renderSection('Upcoming matches', 'Pick before kickoff. Your prediction locks when the match starts.', upcoming)}
+        {renderSection('Recent results', 'Finished matches from the last 14 days.', recent)}
       </div>
     </main>
   );
