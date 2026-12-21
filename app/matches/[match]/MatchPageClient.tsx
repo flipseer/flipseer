@@ -515,7 +515,7 @@ function ResultShareCardById({ matchId, home, away, slug, actualHome, actualAway
         .select('predicted_outcome, confidence_pct, predicted_home_score, predicted_away_score')
         .eq('user_id', session.user.id)
         .eq('match_id', matchId)
-        .single();
+        .maybeSingle();
 
       if (data) {
         setMyPred({
@@ -778,6 +778,44 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
             actualHome={displayHomeScore}
             actualAway={displayAwayScore}
           />
+        )}
+
+        {/* NEXT MATCH — completed/live pages: give visitors something to predict */}
+        {!isUpcoming && relatedMatches.length > 0 && (
+          <div style={{ backgroundColor: '#0D2B14', border: '1px solid #2E9E5E', borderRadius: '14px', padding: '20px', marginBottom: '24px' }}>
+            <div style={{ fontSize: '11px', color: '#2E9E5E', fontWeight: 'bold', letterSpacing: '2px', marginBottom: '6px' }}>
+              {isCompleted ? 'THIS ONE IS DONE — PREDICT THE NEXT' : 'PREDICT THE NEXT MATCH'}
+            </div>
+            <p style={{ color: '#6B7280', fontSize: '12px', margin: '0 0 14px 0' }}>
+              Free. Locks at kickoff. No betting.
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {relatedMatches.slice(0, 2).map((m, i) => (
+                <a key={i} href={`/matches/${m.slug}`} style={{
+                  display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px',
+                  padding: '14px 16px', backgroundColor: '#071A09', border: '1px solid #1A7A4A',
+                  borderRadius: '10px', textDecoration: 'none',
+                }}>
+                  <span style={{ minWidth: 0 }}>
+                    <span style={{ display: 'block', fontSize: '14px', color: 'white', fontWeight: 'bold' }}>
+                      {m.home_team} vs {m.away_team}
+                    </span>
+                    {m.kickoff && (
+                      <span style={{ display: 'block', fontSize: '11px', color: '#6B7280', marginTop: '2px' }}>
+                        {formatKickoff(m.kickoff)}
+                      </span>
+                    )}
+                  </span>
+                  <span style={{
+                    backgroundColor: '#2E9E5E', color: 'white', padding: '8px 14px', borderRadius: '8px',
+                    fontSize: '13px', fontWeight: 'bold', whiteSpace: 'nowrap', flexShrink: 0,
+                  }}>
+                    Predict →
+                  </span>
+                </a>
+              ))}
+            </div>
+          </div>
         )}
 
         {/* SOFT-AUTH PREDICT — only for upcoming matches */}
