@@ -954,7 +954,7 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
           isUpcoming ? null : (
             <div style={{ backgroundColor: '#0D2B14', border: '1px solid #1A7A4A', borderRadius: '14px', padding: '32px', textAlign: 'center', marginBottom: '24px' }}>
               <div style={{ fontSize: '40px', marginBottom: '12px' }}>🎯</div>
-              <p style={{ color: '#6B7280', fontSize: '15px', margin: '0 0 16px 0' }}>No predictions yet — be the first to call it!</p>
+              <p style={{ color: '#6B7280', fontSize: '15px', margin: '0 0 16px 0' }}>{isCompleted ? 'Nobody predicted this match before kickoff.' : 'Predictions are locked — this match has kicked off.'}</p>
             </div>
           )
         )}
@@ -1002,7 +1002,7 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
           </p>
         </div>
 
-        {/* RELATED MATCHES — Liga 1 internal linking */}
+        {/* RELATED MATCHES — internal linking */}
         {relatedMatches.length > 0 && (
           <div style={{ backgroundColor: '#0D2B14', border: '1px solid #1A3A1A', borderRadius: '14px', padding: '20px', marginBottom: '24px' }}>
             <h2 style={{ fontFamily: 'Georgia, serif', fontSize: '16px', margin: '0 0 14px 0' }}>🗓️ More Upcoming Matches</h2>
