@@ -26,15 +26,19 @@ const FAQS = [
   },
   {
     q: 'How do I earn points?',
-    a: 'You earn points for correct predictions made before kick-off. The more accurate your call, the more you earn. Exact score predictions and correct upset calls earn bonus points on top.',
+    a: 'A correct outcome (Home Win, Draw or Away Win) earns 10 points. On top of that you can earn bonus points for the right goal difference (+18), the exact score (+55) and calling an upset (+12). Your confidence level then multiplies the total, up to a maximum of 108 points per match. A wrong prediction earns 0 points.',
   },
   {
     q: 'What is an exact score prediction?',
-    a: 'After picking a match outcome (Home Win / Draw / Away Win), you can also predict the exact scoreline (e.g. 2–1). If you get it right, you earn 25 bonus points.',
+    a: 'After picking a match outcome (Home Win / Draw / Away Win), you can also predict the exact scoreline (e.g. 2–1). If the outcome and the exact score are both right, you earn 55 bonus points. If you only get the goal difference right (for example you said 2–0 and it finished 3–1), you earn 18 bonus points instead.',
   },
   {
     q: 'What is the upset bonus?',
-    a: 'If the underdog wins and you predicted it correctly, you earn an extra 12 bonus points. It rewards bold, brave calls.',
+    a: 'If a match is flagged as an upset (the underdog won) and you predicted the right outcome, you earn an extra 12 bonus points. It rewards bold, brave calls.',
+  },
+  {
+    q: 'How does confidence work?',
+    a: 'When you predict, you set a confidence level from 1% to 100%. Confidence of 80% or more multiplies your points by 1.4, 60–79% by 1.2, 40–59% by 1.0, and below 40% by 0.8. No match can score more than 108 points.',
   },
   {
     q: 'When do predictions lock?',
