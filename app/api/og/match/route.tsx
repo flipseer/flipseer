@@ -226,7 +226,7 @@ export async function GET(req: Request) {
               </div>
             ) : (
               <div style={{ display: 'flex', justifyContent: 'center', fontSize: 26, color: '#9CA3AF' }}>
-                {showScore ? 'Predictions are locked' : 'No predictions yet - be the first to call it'}
+                {isCompleted ? 'Nobody predicted this one before kickoff' : showScore ? 'Predictions are locked' : 'No predictions yet - be the first to call it'}
               </div>
             )}
           </div>
