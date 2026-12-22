@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { createClient } from '@supabase/supabase-js'
+import LeagueLinks from '../../components/LeagueLinks'
 
 export const metadata: Metadata = {
   title: 'Champions League Predictions 2026/27 | UCL Match Predictions | Flipseer',
@@ -14,7 +15,7 @@ export const metadata: Metadata = {
   },
 }
 
-export const dynamic = 'force-dynamic'
+export const revalidate = 300
 
 // A match stays in "upcoming" until this long after kickoff (covers live games).
 // Anything older whose status never flipped to 'completed' is treated as stale and hidden.
@@ -70,7 +71,7 @@ function formatDate(kickoff: string) {
 const UCL_FACTS = [
   { icon: '🏆', label: 'Competition', value: 'UEFA Champions League' },
   { icon: '📅', label: 'Format', value: 'League Stage + Knockouts' },
-  { icon: '⚽', label: 'Fixtures', value: '234 matches' },
+  { icon: '⚽', label: 'Fixtures', value: '189 matches' },
   { icon: '🌍', label: 'Nations', value: '15+ countries' },
   { icon: '🏟️', label: 'Final', value: 'May 2027' },
   { icon: '🆓', label: 'Cost', value: 'Free forever' },
@@ -199,15 +200,16 @@ export default async function UCLPage() {
           </div>
         </div>
 
+        {/* OTHER LEAGUES */}
+        <LeagueLinks current="/ucl" />
+
         {/* INTERNAL LINKS */}
-        <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap', marginTop: '24px' }}>
           {[
-            { href: '/premier-league', label: '🏴󠁧󠁢󠁥󠁮󠁧󠁿 Premier League' },
-            { href: '/indian-super-league', label: '🇮🇳 Indian Super League' },
-            { href: '/ghana-premier-league', label: '🇬🇭 Ghana Premier League' },
             { href: '/nations', label: '🌍 Nation Battle' },
             { href: '/leaderboard', label: '🏆 Leaderboard' },
             { href: '/groups', label: '👥 Private Leagues' },
+            { href: '/faq', label: '❓ FAQ' },
           ].map(({ href, label }) => (
             <a key={href} href={href} style={{ backgroundColor: '#0D2B14', border: '1px solid #2D1B69', color: '#9CA3AF', padding: '10px 20px', borderRadius: '8px', textDecoration: 'none', fontSize: '13px' }}>
               {label}
