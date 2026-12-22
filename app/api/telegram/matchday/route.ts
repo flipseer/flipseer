@@ -51,23 +51,42 @@ const COMP_SHORT: { [k: string]: string } = {
   'NPFL 2026/27': 'NPFL',
 };
 
+const BRAND_IMAGE = 'https://flipseer.com/og-image.png?v=2';
+
+// Every matchday post goes out as the Flipseer brand image + caption (text, match link, button).
+// If the photo send fails (or the caption is too long), fall back to a plain message.
 async function sendTelegram(text: string, url: string) {
-  const res = await fetch(
-    `https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: CHANNEL,
-        text,
-        parse_mode: 'HTML',
-        disable_web_page_preview: false,
-        reply_markup: {
-          inline_keyboard: [[{ text: '🔒 Lock my prediction', url }]],
-        },
-      }),
-    }
-  );
+  const reply_markup = { inline_keyboard: [[{ text: '🔒 Lock my prediction', url }]] };
+
+  if (text.length <= 1000) {
+    try {
+      const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: CHANNEL,
+          photo: BRAND_IMAGE,
+          caption: text,
+          parse_mode: 'HTML',
+          reply_markup,
+        }),
+      });
+      const data = await res.json();
+      if (data.ok) return data;
+    } catch (_) {}
+  }
+
+  const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      chat_id: CHANNEL,
+      text,
+      parse_mode: 'HTML',
+      disable_web_page_preview: false,
+      reply_markup,
+    }),
+  });
   return res.json();
 }
 
@@ -149,6 +168,7 @@ export async function GET(req: NextRequest) {
         `${flag} <b>${esc(comp)} · MATCHDAY</b>\n\n` +
         `⚽ <b>${home} vs ${away}</b>\n` +
         `⏱ Kicks off in <b>${timeStr}</b>${predLine}\n\n` +
+        `🔗 <a href="${url}">flipseer.com/matches/${slug}</a>\n\n` +
         `<i>Free forever · No betting · Locks at kickoff</i>`;
 
       const result = await sendTelegram(text, url);
