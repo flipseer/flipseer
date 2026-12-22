@@ -1,252 +1,338 @@
-import { ImageResponse } from '@vercel/og';
+import { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import { createClient } from '@supabase/supabase-js';
+import MatchPageClient from './MatchPageClient';
 
-export const runtime = 'edge';
+export const revalidate = 300;
 
-// PostgREST helper (edge-safe, no supabase-js needed)
-async function rest(path: string) {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-  try {
-    const res = await fetch(`${url}/rest/v1/${path}`, {
-      headers: { apikey: key, Authorization: `Bearer ${key}` },
-      cache: 'no-store',
-    });
-    if (!res.ok) return null;
-    return await res.json();
-  } catch (_) {
-    return null;
-  }
+type Props = { params: { match: string } };
+
+// FA Cup rounds before the Third Round (Jan 2027) were never open for predictions: keep them out of search.
+const FA_CUP_THIRD_ROUND_START = Date.parse('2027-01-01T00:00:00Z');
+function isEarlyFaCupRound(competition?: string | null, kickoff?: string | null): boolean {
+  if (competition !== 'FA Cup 2026/27' || !kickoff) return false;
+  const hasTz = /(Z|[+-]\d{2}:?\d{2})$/.test(kickoff);
+  const t = Date.parse(hasTz ? kickoff : kickoff.replace(' ', 'T') + 'Z');
+  return !Number.isNaN(t) && t < FA_CUP_THIRD_ROUND_START;
 }
 
-// Fetch a team logo and inline it as a data URI so a slow/broken logo can never break the image
-async function logoData(url?: string | null): Promise<string | null> {
-  if (!url) return null;
-  try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 2500);
-    const res = await fetch(url, { signal: ctrl.signal });
-    clearTimeout(timer);
-    if (!res.ok) return null;
-    const type = (res.headers.get('content-type') || '').split(';')[0];
-    if (!/^image\/(png|jpeg|jpg|gif)$/.test(type)) return null;
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    if (bytes.length > 400000) return null;
-    let bin = '';
-    for (let i = 0; i < bytes.length; i += 0x8000) {
-      bin += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, i + 0x8000)) as any);
-    }
-    return `data:${type};base64,${btoa(bin)}`;
-  } catch (_) {
-    return null;
-  }
-}
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const slug = params.match;
 
-function fallbackRedirect() {
-  return Response.redirect('https://flipseer.com/og-image.png', 302);
-}
-
-function TeamBlock({ name, logo }: { name: string; logo: string | null }) {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: 360 }}>
-      {logo ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={logo} width={100} height={100} style={{ objectFit: 'contain' }} />
-      ) : (
-        <div
-          style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            width: 100, height: 100, borderRadius: 50,
-            backgroundColor: '#071A09', border: '3px solid #1A7A4A',
-            fontSize: 52, fontWeight: 700, color: '#2E9E5E',
-          }}
-        >
-          {name.slice(0, 1).toUpperCase()}
-        </div>
-      )}
-      <div
-        style={{
-          display: 'flex', justifyContent: 'center', textAlign: 'center',
-          marginTop: 12, fontSize: 36, fontWeight: 700, lineHeight: 1.15, maxWidth: 340,
-        }}
-      >
-        {name}
-      </div>
-    </div>
+  const supabase = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
   );
+
+  const { data: matches } = await supabase
+    .from('matches')
+    .select('id, home_team, away_team, competition, kickoff, home_score, away_score, status')
+    .eq('slug', slug)
+    .limit(1);
+
+  const match = matches?.[0];
+  const home = match?.home_team || '';
+  const away = match?.away_team || '';
+
+  if (!home || !away) return { title: 'Match Not Found | Flipseer', robots: 'noindex' };
+
+  const competition = match?.competition?.replace(' 2026/27', '') || 'Football';
+  const isCompleted = match?.status === 'completed';
+  const resultStr = isCompleted && match?.home_score !== null
+    ? ` | Result: ${match.home_score}-${match.away_score}`
+    : '';
+
+  const robotsDirective = isEarlyFaCupRound(match?.competition, match?.kickoff) ? 'noindex,follow' : 'index,follow';
+
+  const kickoffDate = match?.kickoff
+    ? new Date(match.kickoff).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+    : null;
+
+  // Per-match preview card. The status in the URL changes when the match finishes,
+  // so WhatsApp / X / Telegram re-fetch the card instead of showing a stale one.
+  const ogImage = `https://flipseer.com/api/og/match?slug=${encodeURIComponent(slug)}&s=${encodeURIComponent(match?.status || 'upcoming')}`;
+
+  const title = `${home} vs ${away} Prediction | ${competition} | Flipseer`;
+  const desc = isCompleted
+    ? `${home} ${match?.home_score}-${match?.away_score} ${away}${resultStr}. See what Flipseer fans predicted before kickoff. Build your own football reputation. Free.`
+    : `Predict ${home} vs ${away}${kickoffDate ? ` on ${kickoffDate}` : ''} before kickoff. Lock your ${competition} prediction permanently. Build your football reputation on Flipseer. Free. No betting.`;
+
+  return {
+    title,
+    description: desc,
+    keywords: `${home} vs ${away} prediction, ${home} ${away} ${competition}, ${home} vs ${away} forecast, football prediction`,
+    alternates: {
+      canonical: `https://flipseer.com/matches/${slug}`,
+    },
+    robots: robotsDirective,
+    openGraph: {
+      title,
+      description: desc,
+      url: `https://flipseer.com/matches/${slug}`,
+      images: [{ url: ogImage, width: 1200, height: 630, alt: `${home} vs ${away} — Flipseer` }],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title,
+      description: desc,
+      images: [ogImage],
+    },
+  };
 }
 
-export async function GET(req: Request) {
-  const slug = new URL(req.url).searchParams.get('slug') || '';
-  if (!/^[a-z0-9][a-z0-9-]{0,120}$/.test(slug)) return fallbackRedirect();
+export default async function MatchPage({ params }: Props) {
+  const slug = params.match;
 
-  const rows = await rest(
-    `matches?slug=eq.${encodeURIComponent(slug)}&select=id,home_team,away_team,home_team_logo,away_team_logo,competition,kickoff,status,home_score,away_score&limit=1`
+  const supabase = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
   );
-  const match = rows?.[0];
-  if (!match) return fallbackRedirect();
 
-  const preds: { predicted_outcome: string }[] =
-    (await rest(`predictions?match_id=eq.${match.id}&select=predicted_outcome`)) || [];
+  const { data: matches } = await supabase
+    .from('matches')
+    .select('*')
+    .eq('slug', slug)
+    .limit(1);
 
-  let homeN = 0, drawN = 0, awayN = 0;
-  preds.forEach((p) => {
-    if (p.predicted_outcome === 'home') homeN++;
-    else if (p.predicted_outcome === 'draw') drawN++;
-    else if (p.predicted_outcome === 'away') awayN++;
+  const match = matches?.[0] || null;
+
+  // Real 404 (was a 200 page saying 'not found' = soft 404 in Google)
+  if (!match) notFound();
+
+  const home = match.home_team;
+  const away = match.away_team;
+  const competition = match?.competition?.replace(' 2026/27', '') || 'Football';
+
+  let predictions: any[] = [];
+  let communityStats = { home: 0, draw: 0, away: 0, total: 0 };
+
+  const { data: preds } = await supabase
+    .from('predictions')
+    .select('predicted_outcome, confidence_pct, predicted_home_score, predicted_away_score, profiles(username, country, total_points)')
+    .eq('match_id', match.id)
+    .order('confidence_pct', { ascending: false })
+    .limit(10);
+
+  predictions = preds || [];
+
+  const { data: allPreds } = await supabase
+    .from('predictions')
+    .select('predicted_outcome')
+    .eq('match_id', match.id);
+
+  (allPreds || []).forEach((p: any) => {
+    communityStats[p.predicted_outcome as 'home' | 'draw' | 'away']++;
+    communityStats.total++;
   });
-  const total = homeN + drawN + awayN;
-  const pct = (n: number) => (total > 0 ? Math.round((n / total) * 100) : 0);
-  const hp = pct(homeN), ap = pct(awayN);
 
-  const [homeLogo, awayLogo] = await Promise.all([
-    logoData(match.home_team_logo),
-    logoData(match.away_team_logo),
-  ]);
+  const isCompleted = match.status === 'completed';
+  const homePct = communityStats.total > 0 ? Math.round((communityStats.home / communityStats.total) * 100) : 0;
+  const drawPct = communityStats.total > 0 ? Math.round((communityStats.draw / communityStats.total) * 100) : 0;
+  const awayPct = communityStats.total > 0 ? Math.round((communityStats.away / communityStats.total) * 100) : 0;
 
-  const status: string = match.status || 'upcoming';
-  const isCompleted = status === 'completed' || status === 'finished';
-  const isLive = status === 'live' || status === 'locked';
-  const comp = String(match.competition || 'Football').replace(/ 202\d\/\d\d$/, '');
+  let h2hMatches: any[] = [];
+  const { data: h2hData } = await supabase
+    .from('matches')
+    .select('home_team, away_team, home_score, away_score, kickoff, home_team_logo, away_team_logo')
+    .eq('status', 'completed')
+    .neq('id', match.id)
+    .or(
+      `and(home_team.eq.${home},away_team.eq.${away}),and(home_team.eq.${away},away_team.eq.${home})`
+    )
+    .order('kickoff', { ascending: false })
+    .limit(5);
+  h2hMatches = h2hData || [];
 
-  let kickoffText = '';
-  if (match.kickoff) {
-    const iso = match.kickoff.endsWith('Z') ? match.kickoff : match.kickoff.replace(' ', 'T') + 'Z';
-    const d = new Date(iso);
-    if (!isNaN(d.getTime())) {
-      kickoffText =
-        d.toLocaleString('en-GB', {
-          weekday: 'short', day: 'numeric', month: 'short',
-          hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC',
-        }) + ' UTC';
-    }
+  // Next matches to predict (same competition first, then any competition).
+  // Shown as the "predict the next match" card on finished/live pages and as
+  // "More Upcoming Matches" on every page (internal linking).
+  let relatedMatches: { slug: string; home_team: string; away_team: string; kickoff: string | null }[] = [];
+  const recentCutoff = new Date(Date.now() - 3 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19);
+
+  if (match.competition) {
+    const { data: related } = await supabase
+      .from('matches')
+      .select('slug, home_team, away_team, kickoff')
+      .eq('competition', match.competition)
+      .neq('slug', slug)
+      .not('slug', 'is', null)
+      .in('status', ['upcoming', 'live'])
+      .gte('kickoff', recentCutoff)
+      .order('kickoff', { ascending: true })
+      .limit(4);
+    relatedMatches = related || [];
   }
 
-  const showScore = isCompleted || isLive;
-  const headline = isCompleted
-    ? 'Full time'
-    : isLive
-    ? 'Live now'
-    : kickoffText
-    ? `Kicks off ${kickoffText}`
-    : 'Upcoming match';
-  const headlineColor = isLive ? '#EF4444' : '#D1FAE5';
+  if (relatedMatches.length === 0) {
+    const { data: relatedAny } = await supabase
+      .from('matches')
+      .select('slug, home_team, away_team, kickoff')
+      .neq('slug', slug)
+      .not('slug', 'is', null)
+      .in('status', ['upcoming', 'live'])
+      .gte('kickoff', recentCutoff)
+      .order('kickoff', { ascending: true })
+      .limit(4);
+    relatedMatches = relatedAny || [];
+  }
 
-  const segments = [
-    { n: homeN, color: '#2E9E5E' },
-    { n: drawN, color: '#6B7280' },
-    { n: awayN, color: '#3B82F6' },
-  ].filter((s) => s.n > 0);
+  const kickoffUtc = match.kickoff
+    ? (match.kickoff.endsWith('Z') ? match.kickoff : match.kickoff.replace(' ', 'T') + 'Z')
+    : null;
 
-  return new ImageResponse(
-    (
-      <div
-        style={{
-          width: '1200px',
-          height: '630px',
-          boxSizing: 'border-box',
-          display: 'flex',
-          flexDirection: 'column',
-          backgroundColor: '#0D1F0F',
-          backgroundImage: 'radial-gradient(circle at 50% 0%, rgba(46,158,94,0.20) 0%, rgba(13,31,15,0) 60%)',
-          color: 'white',
-          fontFamily: 'Arial, sans-serif',
-          padding: '44px 64px',
-        }}
-      >
-        {/* Top bar */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-            <div style={{ display: 'flex', fontSize: '44px' }}>⚽</div>
-            <div style={{ display: 'flex', fontSize: '38px', fontWeight: 700, color: '#2E9E5E', letterSpacing: '2px' }}>
-              FLIPSEER
-            </div>
-          </div>
-          <div
-            style={{
-              display: 'flex', fontSize: '20px', color: '#6B7280', letterSpacing: '4px',
-              fontWeight: 700, border: '1px solid #1A7A4A', borderRadius: '999px', padding: '8px 20px',
-            }}
-          >
-            {comp.toUpperCase()}
-          </div>
-        </div>
+  const competitionMeta: Record<string, { tz: string; country: string; orgUrl: string; seasonStart: string }> = {
+    'Liga 1':   { tz: '+07:00', country: 'Indonesia', orgUrl: 'https://flipseer.com/indonesia',      seasonStart: '2026-08-01' },
+    'ISL':      { tz: '+05:30', country: 'India',     orgUrl: 'https://flipseer.com/indian-super-league',         seasonStart: '2026-09-01' },
+    'EPL':      { tz: '+00:00', country: 'England',   orgUrl: 'https://flipseer.com/premier-league',         seasonStart: '2026-08-16' },
+    'UCL':      { tz: '+01:00', country: 'Europe',    orgUrl: 'https://flipseer.com/ucl',         seasonStart: '2026-09-16' },
+    'Ghana PL': { tz: '+00:00', country: 'Ghana',     orgUrl: 'https://flipseer.com/ghana-premier-league',    seasonStart: '2026-10-01' },
+    'FA Cup':   { tz: '+00:00', country: 'England',   orgUrl: 'https://flipseer.com/fa-cup',                  seasonStart: '2026-08-01' },
+  };
+  const meta = competitionMeta[competition] || { tz: '+00:00', country: 'International', orgUrl: 'https://flipseer.com', seasonStart: '2026-08-01' };
 
-        {/* Headline */}
-        <div style={{ display: 'flex', fontSize: '28px', color: headlineColor, marginTop: '26px', fontWeight: 700 }}>
-          {headline}
-        </div>
+  // kickoff is stored in UTC, so keep the Z. (Swapping Z for a local offset without converting
+  // moved the start time by the offset, e.g. Liga 1 by 7 hours.)
+  const startDate = kickoffUtc;
 
-        {/* Match card */}
-        <div
-          style={{
-            display: 'flex', flexDirection: 'column', justifyContent: 'center',
-            backgroundColor: '#0D2B14', border: '2px solid #1A7A4A', borderRadius: '24px',
-            padding: '24px 40px', marginTop: '16px', flex: 1,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-            <TeamBlock name={match.home_team} logo={homeLogo} />
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: 260 }}>
-              <div
-                style={{
-                  display: 'flex', fontSize: showScore ? 84 : 56, fontWeight: 700,
-                  color: showScore ? '#2E9E5E' : '#4B5563',
-                }}
-              >
-                {showScore ? `${match.home_score ?? 0} - ${match.away_score ?? 0}` : 'VS'}
-              </div>
-            </div>
-            <TeamBlock name={match.away_team} logo={awayLogo} />
-          </div>
+  const eventStatus = isCompleted
+    ? 'https://schema.org/EventCompleted'
+    : 'https://schema.org/EventScheduled';
 
-          {/* Community */}
-          <div style={{ display: 'flex', flexDirection: 'column', width: '100%', marginTop: 22 }}>
-            {total > 0 ? (
-              <div style={{ display: 'flex', flexDirection: 'column', width: '100%' }}>
-                <div
-                  style={{
-                    display: 'flex', width: '100%', height: 18, borderRadius: 9,
-                    overflow: 'hidden', backgroundColor: '#1A3A1A',
-                  }}
-                >
-                  {segments.map((s, i) => (
-                    <div key={i} style={{ display: 'flex', height: 18, backgroundColor: s.color, flex: s.n }} />
-                  ))}
-                </div>
-                <div
-                  style={{
-                    display: 'flex', justifyContent: 'space-between', marginTop: 10,
-                    fontSize: 24, fontWeight: 700,
-                  }}
-                >
-                  <div style={{ display: 'flex', color: '#2E9E5E' }}>{`${match.home_team} ${hp}%`}</div>
-                  <div style={{ display: 'flex', color: '#9CA3AF' }}>{`${total} forecaster${total !== 1 ? 's' : ''}`}</div>
-                  <div style={{ display: 'flex', color: '#3B82F6' }}>{`${match.away_team} ${ap}%`}</div>
-                </div>
-              </div>
-            ) : (
-              <div style={{ display: 'flex', justifyContent: 'center', fontSize: 26, color: '#9CA3AF' }}>
-                {showScore ? 'Predictions are locked' : 'No predictions yet - be the first to call it'}
-              </div>
-            )}
-          </div>
-        </div>
+  const tournamentUrls: Record<string, string> = {
+    'Liga 1':   'https://flipseer.com/indonesia',
+    'ISL':      'https://flipseer.com/indian-super-league',
+    'EPL':      'https://flipseer.com/premier-league',
+    'UCL':      'https://flipseer.com/ucl',
+    'Ghana PL': 'https://flipseer.com/ghana-premier-league',
+    'FA Cup':   'https://flipseer.com/fa-cup',
+  };
 
-        {/* Footer */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '20px' }}>
-          <div style={{ display: 'flex', fontSize: '22px', color: '#6EE7B7' }}>
-            🔒 Locks at kickoff · No betting · Pure football intelligence
-          </div>
-          <div style={{ display: 'flex', fontSize: '28px', fontWeight: 700, color: 'white' }}>flipseer.com</div>
-        </div>
-      </div>
-    ),
-    {
-      width: 1200,
-      height: 630,
-      headers: {
-        'Cache-Control': 'public, max-age=300, s-maxage=300, stale-while-revalidate=3600',
+  const jsonLd: any = {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'SportsEvent',
+        '@id': `https://flipseer.com/matches/${slug}#event`,
+        'name': `${home} vs ${away}`,
+        'alternateName': `${home} vs ${away} Prediction — ${competition}`,
+        'url': `https://flipseer.com/matches/${slug}`,
+        ...(startDate && {
+          'startDate': startDate,
+          'endDate': startDate,
+        }),
+        'eventStatus': eventStatus,
+        'eventAttendanceMode': 'https://schema.org/OfflineEventAttendanceMode',
+        'sport': 'Football',
+        'image': [
+          match.home_team_logo || 'https://flipseer.com/og-image.png',
+          'https://flipseer.com/og-image.png',
+        ],
+        'description': isCompleted
+          ? `${home} ${match.home_score}-${match.away_score} ${away}. ${communityStats.total} Flipseer users predicted this ${competition} match.`
+          : `Predict ${home} vs ${away} in ${competition} before kickoff. Lock your call permanently on Flipseer. Free. No betting.`,
+        'location': {
+          '@type': 'Place',
+          'name': `${competition} — ${meta.country}`,
+          'address': { '@type': 'PostalAddress', 'addressCountry': meta.country },
+        },
+        'organizer': {
+          '@type': 'Organization',
+          'name': competition,
+          'url': meta.orgUrl,
+        },
+        'performer': [
+          { '@type': 'SportsTeam', 'name': home, ...(match.home_team_logo && { 'image': match.home_team_logo }) },
+          { '@type': 'SportsTeam', 'name': away, ...(match.away_team_logo && { 'image': match.away_team_logo }) },
+        ],
+        'homeTeam': {
+          '@type': 'SportsTeam',
+          'name': home,
+          ...(match.home_team_logo && { 'logo': match.home_team_logo }),
+        },
+        'awayTeam': {
+          '@type': 'SportsTeam',
+          'name': away,
+          ...(match.away_team_logo && { 'logo': match.away_team_logo }),
+        },
+        'superEvent': {
+          '@type': 'SportsEvent',
+          '@id': `${tournamentUrls[competition] || 'https://flipseer.com'}#tournament`,
+          'name': competition,
+          'url': tournamentUrls[competition] || 'https://flipseer.com',
+          'startDate': meta.seasonStart,
+          'endDate': '2027-05-31',
+          'eventStatus': 'https://schema.org/EventScheduled',
+          'location': {
+            '@type': 'Place',
+            'name': meta.country,
+            'address': { '@type': 'PostalAddress', 'addressCountry': meta.country },
+          },
+        },
       },
-    }
+      {
+        '@type': 'DataFeed',
+        '@id': `https://flipseer.com/matches/${slug}#predictions`,
+        'name': `Flipseer Community Predictions — ${home} vs ${away}`,
+        'url': `https://flipseer.com/matches/${slug}`,
+        'provider': {
+          '@type': 'Organization',
+          'name': 'Flipseer',
+          'url': 'https://flipseer.com',
+          'description': 'Football prediction reputation platform. Permanent graded records for every fan.',
+        },
+        'about': { '@id': `https://flipseer.com/matches/${slug}#event` },
+        ...(communityStats.total > 0 && {
+          'dataFeedElement': [
+            {
+              '@type': 'DataFeedItem',
+              'name': `${home} win`,
+              'description': `${homePct}% of ${communityStats.total} Flipseer predictors backed ${home}`,
+            },
+            {
+              '@type': 'DataFeedItem',
+              'name': 'Draw',
+              'description': `${drawPct}% predicted a draw`,
+            },
+            {
+              '@type': 'DataFeedItem',
+              'name': `${away} win`,
+              'description': `${awayPct}% backed ${away}`,
+            },
+          ],
+        }),
+      },
+    ],
+  };
+
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
+      <div style={{ position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clip: 'rect(0,0,0,0)', whiteSpace: 'nowrap' }}>
+        <h1>{home} vs {away} Prediction — {competition} | Flipseer</h1>
+        {isCompleted ? (
+          <p>Final result: {home} {match.home_score} - {match.away_score} {away}. {communityStats.total} Flipseer fans predicted this {competition} match. {homePct}% backed {home}, {drawPct}% predicted a draw, {awayPct}% backed {away}.</p>
+        ) : (
+          <p>Predict {home} vs {away} in {competition} before kickoff. {communityStats.total > 0 ? `${communityStats.total} predictions so far: ${homePct}% back ${home}, ${drawPct}% draw, ${awayPct}% back ${away}.` : 'Be the first to predict this match.'} Lock your prediction permanently on Flipseer. Free. No betting.</p>
+        )}
+        <ul>
+          {predictions.slice(0, 5).map((p: any, i: number) => (
+            <li key={i}>{p.profiles?.username || 'Forecaster'} ({p.profiles?.country || ''}): {p.predicted_outcome === 'home' ? home : p.predicted_outcome === 'away' ? away : 'Draw'} — {p.confidence_pct}% confidence{p.predicted_home_score !== null ? `, score: ${p.predicted_home_score}-${p.predicted_away_score}` : ''}</li>
+          ))}
+        </ul>
+      </div>
+      <MatchPageClient
+        home={home}
+        away={away}
+        slug={slug}
+        match={match}
+        predictions={predictions}
+        communityStats={communityStats}
+        h2hMatches={h2hMatches}
+        relatedMatches={relatedMatches}
+      />
+    </>
   );
 }
