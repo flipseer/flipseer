@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { createClient } from '@supabase/supabase-js'
+import LeagueLinks from '../../components/LeagueLinks'
 
 export const metadata: Metadata = {
   title: 'FA Cup Predictions 2026/27 | FA Cup Match Predictions | Flipseer',
@@ -14,7 +15,11 @@ export const metadata: Metadata = {
   },
 }
 
-export const dynamic = 'force-dynamic'
+export const revalidate = 300
+
+// Rounds before the Third Round (Jan 2027) were never open for predictions (their match pages are noindex),
+// so keep them off the hub too.
+const THIRD_ROUND_START_MS = Date.parse('2027-01-01T00:00:00Z')
 
 // A match stays in "upcoming" until this long after kickoff (covers live games).
 // Anything older whose status never flipped to 'completed' is treated as stale and hidden.
@@ -54,11 +59,15 @@ async function getMatches() {
     const upcomingFresh = (upcoming.data || [])
       .filter((m: any) => {
         const t = kickoffMs(m.kickoff)
-        return isNaN(t) ? true : t >= cutoff
+        return isNaN(t) ? true : t >= cutoff && t >= THIRD_ROUND_START_MS
       })
       .slice(0, 10)
 
-    return { upcoming: upcomingFresh, recent: recent.data || [] }
+    const recentFresh = (recent.data || []).filter((m: any) => {
+      const t = kickoffMs(m.kickoff)
+      return isNaN(t) ? true : t >= THIRD_ROUND_START_MS
+    })
+    return { upcoming: upcomingFresh, recent: recentFresh }
   } catch { return { upcoming: [], recent: [] } }
 }
 
@@ -88,7 +97,7 @@ export default async function FACupPage() {
           <span style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: '#DC2626', display: 'inline-block' }} />
           <span style={{ fontSize: '12px', color: '#DC2626', fontWeight: 'bold', letterSpacing: '2px' }}>🏆 FA CUP 2026/27</span>
         </div>
-        <div style={{ fontSize: '56px', marginBottom: '12px' }}>⭐</div>
+        <div style={{ fontSize: '56px', marginBottom: '12px' }}>🏆</div>
         <h1 style={{ fontFamily: 'Georgia, serif', fontSize: 'clamp(28px,6vw,48px)', marginBottom: '10px', lineHeight: 1.1 }}>
           FA Cup<br /><span style={{ color: '#DC2626' }}>2026/27</span>
         </h1>
@@ -199,15 +208,16 @@ export default async function FACupPage() {
           </div>
         </div>
 
+        {/* OTHER LEAGUES */}
+        <LeagueLinks current="/fa-cup" />
+
         {/* INTERNAL LINKS */}
-        <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap', marginTop: '24px' }}>
           {[
-            { href: '/premier-league', label: '🏴󠁧󠁢󠁥󠁮󠁧󠁿 Premier League' },
-            { href: '/ucl', label: '⭐ Champions League' },
-                        { href: '/ghana-premier-league', label: '🇬🇭 Ghana Premier League' },
             { href: '/nations', label: '🌍 Nation Battle' },
             { href: '/leaderboard', label: '🏆 Leaderboard' },
             { href: '/groups', label: '👥 Private Leagues' },
+            { href: '/faq', label: '❓ FAQ' },
           ].map(({ href, label }) => (
             <a key={href} href={href} style={{ backgroundColor: '#0D2B14', border: '1px solid #4B1D1D', color: '#9CA3AF', padding: '10px 20px', borderRadius: '8px', textDecoration: 'none', fontSize: '13px' }}>
               {label}
