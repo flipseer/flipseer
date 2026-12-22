@@ -1,20 +1,29 @@
 import type { Metadata } from 'next'
 import { createClient } from '@supabase/supabase-js'
+import LeagueLinks from '../../components/LeagueLinks'
 
 export const metadata: Metadata = {
-  title: 'Nigeria Premier League Predictions 2026/27 | NPFL | Flipseer',
-  description: 'Predict every Nigeria Premier League 2026/27 match before kickoff. NPFL 2026/27 starts January 2027. Build your permanent Football Reputation. Free forever.',
-  keywords: 'Nigeria Premier League predictions, NPFL predictions, NPFL 2026/27, Nigeria football predictions, Nigerian football',
-  alternates: { canonical: 'https://flipseer.com/nigeria-premier-league' },
+  title: 'Ghana Premier League Predictions 2026/27 | Flipseer',
+  description: 'Free Ghana league predictions: pick every GPL match before kickoff. Asante Kotoko, Hearts of Oak, Medeama and more. No betting, free forever.',
+  keywords: 'Ghana Premier League predictions, GPL predictions 2026, Ghana football prediction, Asante Kotoko predictions, Hearts of Oak predictions',
+  alternates: { canonical: 'https://flipseer.com/ghana-premier-league' },
   openGraph: {
-    title: 'Nigeria Premier League Predictions | NPFL 2026/27 | Flipseer',
-    description: 'Predict every NPFL 2026/27 match. Build your permanent Football Reputation.',
-    url: 'https://flipseer.com/nigeria-premier-league',
+    title: 'Ghana Premier League Predictions 2026/27 | Flipseer',
+    description: 'Predict every GPL match before kickoff. Build your Ghana football reputation. Free forever.',
+    url: 'https://flipseer.com/ghana-premier-league',
     images: [{ url: 'https://flipseer.com/og-image.png', width: 1200, height: 630 }],
   },
 }
 
-export const dynamic = 'force-dynamic'
+export const revalidate = 300
+
+// Hide matches that kicked off long ago but never flipped to 'completed'.
+const STALE_AFTER_MS = 3 * 60 * 60 * 1000
+
+function kickoffMs(kickoff: string) {
+  const utc = kickoff.endsWith('Z') ? kickoff : kickoff.replace(' ', 'T') + 'Z'
+  return new Date(utc).getTime()
+}
 
 async function getMatches() {
   try {
@@ -25,203 +34,217 @@ async function getMatches() {
     const [upcoming, recent] = await Promise.all([
       supabase
         .from('matches')
-        .select('id, home_team, away_team, kickoff, slug, round')
-        .eq('competition', 'NPFL 2026/27')
+        .select('id, home_team, away_team, kickoff, slug')
+        .eq('competition', 'Ghana PL 2026/27')
         .in('status', ['upcoming', 'live'])
         .order('kickoff', { ascending: true })
-        .limit(8),
+        .limit(30),
       supabase
         .from('matches')
         .select('id, home_team, away_team, home_score, away_score, kickoff, slug')
-        .eq('competition', 'NPFL 2026/27')
+        .eq('competition', 'Ghana PL 2026/27')
         .eq('status', 'completed')
         .not('slug', 'is', null)
+        .not('home_score', 'is', null)
         .order('kickoff', { ascending: false })
         .limit(20),
     ])
-    return { upcoming: upcoming.data || [], recent: recent.data || [] }
+    const cutoff = Date.now() - STALE_AFTER_MS
+    const upcomingFresh = (upcoming.data || [])
+      .filter((m: any) => {
+        const t = kickoffMs(m.kickoff)
+        return isNaN(t) ? true : t >= cutoff
+      })
+      .slice(0, 10)
+    return { upcoming: upcomingFresh, recent: recent.data || [] }
   } catch { return { upcoming: [], recent: [] } }
 }
 
 function formatDate(kickoff: string) {
   const utc = kickoff.endsWith('Z') ? kickoff : kickoff.replace(' ', 'T') + 'Z'
   return new Date(utc).toLocaleDateString('en-GB', {
-    day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC'
+    weekday: 'short', day: 'numeric', month: 'short',
+    hour: '2-digit', minute: '2-digit', timeZone: 'UTC'
   })
 }
 
-const NPFL_CLUBS = [
-  'Enyimba FC', 'Rangers International', 'Kano Pillars', 'Rivers United',
-  'Plateau United', 'Remo Stars', 'Shooting Stars', 'Lobi Stars',
-  'Heartland FC', 'Nasarawa United', 'Kwara United', 'Bendel Insurance',
-  'Doma United', 'Sunshine Stars', 'Wikki Tourists', 'Akwa United',
-  'El-Kanemi Warriors', 'Go Round FC', 'Bayelsa United', 'Sporting Lagos',
-]
-
-export default async function NigeriaPage() {
+export default async function GhanaPremierLeaguePage() {
   const { upcoming, recent } = await getMatches()
-  const hasFixtures = upcoming.length > 0 || recent.length > 0
+
+  const clubs = [
+    'Asante Kotoko', 'Hearts of Oak', 'Medeama', 'Aduana Stars',
+    'Bechem United', 'Karela', 'Ashanti Gold', 'Dreams FC',
+    'Bibiani Gold Stars', 'Berekum Chelsea', 'Swedru All Blacks',
+    'Samartex', 'Young Apostles', 'Heart of Lions', 'Basake Holy Stars',
+    'Debibi United', 'Port City', 'Vision FC'
+  ]
 
   return (
-    <main style={{ backgroundColor: '#0D1F0F', minHeight: '100vh', fontFamily: "-apple-system,'Segoe UI',Arial,sans-serif", color: 'white', paddingBottom: 80 }}>
+    <main style={{ backgroundColor: '#0D1F0F', minHeight: '100vh', fontFamily: 'Arial, sans-serif', color: 'white', paddingBottom: '60px' }}>
 
       {/* HERO */}
-      <section style={{ textAlign: 'center', padding: 'clamp(48px,10vw,88px) 20px clamp(40px,8vw,72px)', borderBottom: '1px solid #1A3A1A', background: 'linear-gradient(180deg,#001A00 0%,#0D1F0F 100%)', position: 'relative', overflow: 'hidden' }}>
-        <div style={{ position: 'absolute', top: 0, left: '50%', transform: 'translateX(-50%)', width: '80%', height: '100%', background: 'radial-gradient(ellipse,rgba(0,160,0,0.07) 0%,transparent 70%)', pointerEvents: 'none' }} />
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, backgroundColor: 'rgba(0,160,0,0.1)', border: '1px solid rgba(0,160,0,0.4)', borderRadius: 999, padding: '6px 20px', marginBottom: 24 }}>
-          <span style={{ width: 7, height: 7, borderRadius: '50%', backgroundColor: '#00A000', display: 'inline-block' }} />
-          <span style={{ fontSize: 12, color: '#00C800', fontWeight: 700, letterSpacing: '2px' }}>🇳🇬 NPFL 2026/27 · SEASON STARTS JANUARY 2027</span>
-        </div>
-        <div style={{ fontSize: 'clamp(48px,12vw,80px)', marginBottom: 16 }}>🇳🇬</div>
-        <h1 style={{ fontSize: 'clamp(32px,8vw,56px)', fontWeight: 900, letterSpacing: '-2px', lineHeight: 1.05, marginBottom: 16 }}>
-          Nigeria Premier League<br /><span style={{ color: '#00C800' }}>2026/27</span>
+      <div style={{ background: 'linear-gradient(180deg, #0D2B14 0%, #0D1F0F 100%)', padding: '48px 20px 32px', textAlign: 'center', borderBottom: '1px solid #1A3A1A' }}>
+        <div style={{ fontSize: '56px', marginBottom: '12px' }}>🇬🇭</div>
+        <h1 style={{ fontFamily: 'Georgia, serif', fontSize: 'clamp(24px,5vw,40px)', marginBottom: '10px', fontWeight: 800 }}>
+          Ghana Premier League Predictions 2026/27
         </h1>
-        <p style={{ fontSize: 'clamp(15px,2.5vw,18px)', color: '#9CA3AF', lineHeight: 1.7, maxWidth: 540, margin: '0 auto 32px' }}>
-          Enyimba. Rangers. Kano Pillars. Rivers United. Predict every NPFL match before kickoff. Build your permanent Football Reputation.
+        <p style={{ color: '#9CA3AF', fontSize: '15px', maxWidth: '540px', margin: '0 auto 16px', lineHeight: 1.7 }}>
+          Free Ghana league predictions. Pick the winner and score of every Ghana Premier League match before kickoff,
+          from Asante Kotoko vs Hearts of Oak to Medeama, Aduana Stars and all GPL clubs. No betting, ever.
         </p>
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
-          <a href="/predict" style={{ backgroundColor: '#00A000', color: 'white', borderRadius: 12, padding: 'clamp(12px,3vw,16px) clamp(24px,6vw,40px)', fontSize: 'clamp(14px,2.5vw,16px)', fontWeight: 700, textDecoration: 'none', boxShadow: '0 0 32px rgba(0,160,0,0.35)' }}>
-            🇳🇬 Predict NPFL →
+        <div style={{ display: 'inline-block', backgroundColor: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.4)', borderRadius: '999px', padding: '5px 16px', marginBottom: '20px' }}>
+          <span style={{ fontSize: '12px', color: '#F59E0B', fontWeight: 'bold' }}>🇬🇭 Ghana PL 2026/27 · Season live now</span>
+        </div>
+        <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap' }}>
+          <a href="/predict" style={{ backgroundColor: '#F59E0B', color: 'white', padding: '12px 28px', borderRadius: '10px', textDecoration: 'none', fontSize: '14px', fontWeight: 700 }}>
+            🇬🇭 Predict Ghana PL Now →
           </a>
-          <a href="/nations" style={{ backgroundColor: 'transparent', color: '#9CA3AF', padding: 'clamp(12px,3vw,16px) clamp(16px,4vw,24px)', borderRadius: 12, textDecoration: 'none', fontSize: 'clamp(13px,2vw,15px)', border: '1px solid #1A3A1A' }}>
-            🌍 Nation Battle →
+          <a href="/groups" style={{ backgroundColor: 'transparent', color: '#9CA3AF', border: '1px solid #1A3A1A', padding: '12px 28px', borderRadius: '10px', textDecoration: 'none', fontSize: '14px' }}>
+            🏆 Create Ghana League
           </a>
         </div>
-        <p style={{ fontSize: 11, color: '#4B5563', marginTop: 12 }}>Free forever · No betting · No card required</p>
-      </section>
+      </div>
 
-      {/* COMING SOON — shown only if no fixtures yet */}
-      {!hasFixtures && (
-        <section style={{ padding: '48px 20px', borderBottom: '1px solid #1A3A1A' }}>
-          <div style={{ maxWidth: 640, margin: '0 auto', background: 'linear-gradient(135deg, #001A00 0%, #0D2B14 100%)', border: '2px solid #00A000', borderRadius: 16, padding: '32px 24px', textAlign: 'center', boxShadow: '0 0 40px rgba(0,160,0,0.08)' }}>
-            <div style={{ fontSize: 11, color: '#00C800', fontWeight: 700, letterSpacing: '3px', marginBottom: 12 }}>SEASON NOT STARTED YET</div>
-            <h2 style={{ fontSize: 'clamp(20px,4vw,28px)', marginBottom: 12, fontWeight: 800 }}>
-              NPFL 2026/27 kicks off<br />
-              <span style={{ color: '#00C800' }}>January 2027.</span>
-            </h2>
-            <p style={{ color: '#9CA3AF', fontSize: 14, lineHeight: 1.7, marginBottom: 24 }}>
-              Fixtures drop in December 2026. Meanwhile, build your Football Reputation on EPL, UCL, Ghana Premier League and ISL — your record carries into the NPFL season.
-            </p>
-            <a href="/predict" style={{ display: 'inline-block', backgroundColor: '#00A000', color: 'white', padding: '14px 36px', borderRadius: 10, textDecoration: 'none', fontSize: 15, fontWeight: 700 }}>
-              🇳🇬 Start Predicting Now →
-            </a>
-            <p style={{ fontSize: 11, color: '#6B7280', marginTop: 10 }}>Free forever · No betting · No card required</p>
-          </div>
-        </section>
-      )}
+      <div style={{ maxWidth: '700px', margin: '0 auto', padding: '32px 20px' }}>
 
-      {/* UPCOMING MATCHES */}
-      {upcoming.length > 0 && (
-        <section style={{ padding: '48px 20px', borderBottom: '1px solid #1A3A1A', backgroundColor: '#050E05' }}>
-          <div style={{ maxWidth: 720, margin: '0 auto' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-              <p style={{ fontSize: 11, color: '#00C800', fontWeight: 700, letterSpacing: '3px' }}>UPCOMING MATCHES · NPFL</p>
-              <a href="/predict" style={{ fontSize: 12, color: '#6B7280', textDecoration: 'none', fontWeight: 600 }}>Predict all →</a>
-            </div>
-            <div style={{ backgroundColor: '#0D2B14', border: '1px solid rgba(0,160,0,0.3)', borderRadius: 14, overflow: 'hidden' }}>
-              {upcoming.map((match: any, i: number) => (
+        {/* UPCOMING MATCHES */}
+        {upcoming.length > 0 && (
+          <div style={{ marginBottom: '32px' }}>
+            <h2 style={{ fontFamily: 'Georgia, serif', fontSize: '22px', marginBottom: '16px' }}>Upcoming Ghana PL Matches</h2>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {upcoming.map((match: any) => (
                 <a key={match.id}
                   href={match.slug ? `/matches/${match.slug}` : '/predict'}
-                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '13px 18px', borderTop: i === 0 ? 'none' : '1px solid #1A3A1A', textDecoration: 'none' }}>
+                  style={{ display: 'flex', alignItems: 'center', gap: '12px', backgroundColor: '#0D2B14', border: '1px solid #1A3A1A', borderRadius: '10px', padding: '12px 16px', textDecoration: 'none' }}>
                   <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: 14, fontWeight: 700, color: 'white', marginBottom: 2 }}>
-                      {match.home_team} <span style={{ color: '#4B5563', fontWeight: 400 }}>vs</span> {match.away_team}
+                    <div style={{ fontSize: '14px', fontWeight: 600, color: 'white', marginBottom: '2px' }}>
+                      {match.home_team} vs {match.away_team}
                     </div>
-                    <div style={{ fontSize: 11, color: '#6B7280' }}>
-                      {match.round?.replace('Regular Season - ', 'MD')} · {formatDate(match.kickoff)} UTC
-                    </div>
+                    <div style={{ fontSize: '11px', color: '#6B7280' }}>{formatDate(match.kickoff)} UTC</div>
                   </div>
-                  <span style={{ fontSize: 11, color: '#00C800', fontWeight: 700, backgroundColor: 'rgba(0,160,0,0.1)', padding: '4px 10px', borderRadius: 999, flexShrink: 0 }}>
+                  <span style={{ fontSize: '11px', backgroundColor: '#F59E0B20', color: '#F59E0B', padding: '3px 10px', borderRadius: '999px', fontWeight: 700, border: '1px solid #F59E0B40', flexShrink: 0 }}>
                     Predict →
                   </span>
                 </a>
               ))}
             </div>
-          </div>
-        </section>
-      )}
-
-      {/* RECENT RESULTS */}
-      {recent.length > 0 && (
-        <section style={{ padding: '48px 20px', borderBottom: '1px solid #1A3A1A' }}>
-          <div style={{ maxWidth: 720, margin: '0 auto' }}>
-            <p style={{ fontSize: 11, color: '#00C800', fontWeight: 700, letterSpacing: '3px', marginBottom: 16 }}>RECENT RESULTS · NPFL</p>
-            <div style={{ backgroundColor: '#0D2B14', border: '1px solid #1A3A1A', borderRadius: 14, overflow: 'hidden' }}>
-              {recent.map((match: any, i: number) => (
-                <a key={match.id}
-                  href={`/matches/${match.slug}`}
-                  style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '13px 18px', borderTop: i === 0 ? 'none' : '1px solid #1A3A1A', textDecoration: 'none' }}>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: 14, fontWeight: 600, color: 'white', marginBottom: 2 }}>
-                      {match.home_team} <span style={{ color: '#4B5563', fontWeight: 400 }}>vs</span> {match.away_team}
-                    </div>
-                    <div style={{ fontSize: 11, color: '#6B7280' }}>{formatDate(match.kickoff)} UTC</div>
-                  </div>
-                  {match.home_score !== null && (
-                    <span style={{ fontSize: 15, fontWeight: 800, color: '#9CA3AF', minWidth: 40, textAlign: 'center' as const }}>
-                      {match.home_score}–{match.away_score}
-                    </span>
-                  )}
-                  <span style={{ fontSize: 11, backgroundColor: '#1A3A1A', color: '#6B7280', padding: '3px 10px', borderRadius: 999, fontWeight: 600 }}>View →</span>
-                </a>
-              ))}
+            <div style={{ marginTop: '12px', textAlign: 'center' }}>
+              <a href="/predict" style={{ fontSize: '13px', color: '#F59E0B', textDecoration: 'none', fontWeight: 'bold' }}>
+                View all Ghana PL matches →
+              </a>
             </div>
           </div>
-        </section>
-      )}
+        )}
 
-      {/* NATION BATTLE */}
-      <section style={{ padding: '48px 20px', borderBottom: '1px solid #1A3A1A' }}>
-        <div style={{ maxWidth: 720, margin: '0 auto', backgroundColor: '#0D2B14', border: '1px solid #1A3A1A', borderRadius: 14, padding: 24 }}>
-          <p style={{ fontSize: 11, color: '#00C800', fontWeight: 700, letterSpacing: '3px', marginBottom: 12 }}>NATION BATTLE</p>
-          <h2 style={{ fontSize: 22, fontWeight: 800, marginBottom: 12 }}>Nigeria vs the world.</h2>
-          <p style={{ color: '#9CA3AF', fontSize: 14, lineHeight: 1.7 }}>
-            Every NPFL prediction you make counts toward Nigeria's collective accuracy on Flipseer. Nigerian fans vs Ghanaian fans vs Indian fans — whose forecasts are sharper? Build your record now. The Super Eagles faithful need your predictions.
+        {/* RECENT RESULTS */}
+        {recent.length > 0 && (
+          <div style={{ marginBottom: '32px' }}>
+            <h2 style={{ fontFamily: 'Georgia, serif', fontSize: '22px', marginBottom: '16px' }}>Recent Ghana PL Results</h2>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {recent.map((match: any) => {
+                const homeWon = match.home_score > match.away_score
+                const awayWon = match.away_score > match.home_score
+                return (
+                  <a key={match.id}
+                    href={`/matches/${match.slug}`}
+                    style={{ display: 'flex', alignItems: 'center', gap: '12px', backgroundColor: '#0D2B14', border: '1px solid #1A3A1A', borderRadius: '10px', padding: '12px 16px', textDecoration: 'none' }}>
+                    <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <span style={{ fontSize: '13px', fontWeight: homeWon ? 700 : 400, color: homeWon ? 'white' : '#6B7280', flex: 1, textAlign: 'right' }}>{match.home_team}</span>
+                      <span style={{ fontSize: '16px', fontWeight: 700, color: '#F59E0B', minWidth: '50px', textAlign: 'center' }}>{match.home_score}–{match.away_score}</span>
+                      <span style={{ fontSize: '13px', fontWeight: awayWon ? 700 : 400, color: awayWon ? 'white' : '#6B7280', flex: 1 }}>{match.away_team}</span>
+                    </div>
+                    <span style={{ fontSize: '11px', backgroundColor: '#1A3A1A', color: '#6B7280', padding: '3px 10px', borderRadius: '999px', fontWeight: 600, flexShrink: 0 }}>View →</span>
+                  </a>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* ABOUT GPL */}
+        <div style={{ marginBottom: '32px' }}>
+          <h2 style={{ fontFamily: 'Georgia, serif', fontSize: '22px', marginBottom: '16px' }}>About the Ghana Premier League</h2>
+          <p style={{ fontSize: '14px', color: '#9CA3AF', lineHeight: 1.8, marginBottom: '12px' }}>
+            The Ghana Premier League (GPL) is the top division of football in Ghana, run by the Ghana Football Association (GFA).
+            It features 18 clubs competing across a full season from August to May.
+          </p>
+          <p style={{ fontSize: '14px', color: '#9CA3AF', lineHeight: 1.8, marginBottom: '12px' }}>
+            The biggest rivalry in Ghanaian football is between Asante Kotoko SC and Hearts of Oak SC —
+            known as the Super Clash. Kotoko are the most decorated club with multiple GPL titles,
+            while Hearts of Oak are their fiercest rivals and CAF Champions League winners.
+          </p>
+          <p style={{ fontSize: '14px', color: '#9CA3AF', lineHeight: 1.8 }}>
+            On Flipseer, you can predict every GPL match before kickoff, build your permanent Ghana football reputation
+            and compete in private leagues with friends and fellow Ghanaian football fans.
           </p>
         </div>
-      </section>
 
-      {/* CLUBS */}
-      <section style={{ padding: '48px 20px', borderBottom: '1px solid #1A3A1A' }}>
-        <div style={{ maxWidth: 720, margin: '0 auto' }}>
-          <p style={{ fontSize: 11, color: '#00C800', fontWeight: 700, letterSpacing: '3px', marginBottom: 20, textAlign: 'center' }}>NPFL CLUBS · 2026/27</p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(150px,1fr))', gap: 8 }}>
-            {NPFL_CLUBS.map(club => (
-              <div key={club} style={{ backgroundColor: '#0D2B14', border: '1px solid #1A3A1A', borderRadius: 10, padding: '10px 14px', fontSize: 12, color: '#9CA3AF', textAlign: 'center' as const }}>
+        {/* CLUBS */}
+        <div style={{ marginBottom: '32px' }}>
+          <h2 style={{ fontFamily: 'Georgia, serif', fontSize: '22px', marginBottom: '16px' }}>2026/27 Ghana Premier League Clubs</h2>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            {clubs.map(club => (
+              <span key={club} style={{ backgroundColor: '#0D2B14', border: '1px solid #1A3A1A', color: '#9CA3AF', padding: '6px 12px', borderRadius: '8px', fontSize: '13px' }}>
                 {club}
-              </div>
+              </span>
             ))}
           </div>
         </div>
-      </section>
 
-      {/* CTA */}
-      <section style={{ padding: '48px 20px' }}>
-        <div style={{ maxWidth: 560, margin: '0 auto', textAlign: 'center' }}>
-          <div style={{ fontSize: 48, marginBottom: 16 }}>🇳🇬</div>
-          <h2 style={{ fontSize: 'clamp(22px,4vw,32px)', fontWeight: 800, letterSpacing: '-0.5px', marginBottom: 12 }}>
-            Represent Nigeria.<br /><span style={{ color: '#00C800' }}>Build Your Football Reputation.</span>
-          </h2>
-          <p style={{ color: '#9CA3AF', fontSize: 14, lineHeight: 1.7, marginBottom: 24 }}>
-            Every NPFL prediction adds to your global reputation. EPL + NPFL + AFCON 2027 — one permanent record. Forever.
-          </p>
-          <a href="/predict" style={{ display: 'inline-block', backgroundColor: '#00A000', color: 'white', padding: '14px 32px', borderRadius: 10, textDecoration: 'none', fontSize: 15, fontWeight: 700, boxShadow: '0 0 24px rgba(0,160,0,0.3)', marginBottom: 16 }}>
-            🇳🇬 Start Predicting NPFL →
-          </a>
-          <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+        {/* HOW IT WORKS */}
+        <div style={{ marginBottom: '32px' }}>
+          <h2 style={{ fontFamily: 'Georgia, serif', fontSize: '22px', marginBottom: '16px' }}>How Ghana PL Predictions Work</h2>
+          {[
+            { n: '1', title: 'Predict before kickoff', desc: 'Pick the match outcome and score before every Ghana PL match starts. Your prediction locks permanently at kickoff.' },
+            { n: '2', title: 'Build your reputation', desc: 'Every correct Ghana PL prediction earns REP points that build your permanent Football Reputation score.' },
+            { n: '3', title: 'Represent Ghana', desc: 'Your correct calls earn REP points for Ghana in the global Nation Battle. Help Ghana beat Nigeria, India and Indonesia.' },
+            { n: '4', title: 'Private leagues', desc: 'Create a Ghana PL-specific private league for your WhatsApp group. Compete on Ghana football with friends.' },
+          ].map(({ n, title, desc }) => (
+            <div key={n} style={{ display: 'flex', gap: '14px', marginBottom: '16px', alignItems: 'flex-start' }}>
+              <div style={{ width: '28px', height: '28px', backgroundColor: '#4C1D95', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', fontWeight: 700, color: '#C4B5FD', flexShrink: 0 }}>{n}</div>
+              <div>
+                <div style={{ fontSize: '14px', fontWeight: 700, marginBottom: '3px' }}>{title}</div>
+                <div style={{ fontSize: '13px', color: '#6B7280', lineHeight: 1.6 }}>{desc}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* FAQ */}
+        <div style={{ marginBottom: '32px' }}>
+          <h2 style={{ fontFamily: 'Georgia, serif', fontSize: '22px', marginBottom: '16px' }}>Ghana Premier League Predictions: FAQ</h2>
+          {[
+            { q: 'How do I predict Ghana Premier League matches?', a: 'Open the Predict page, choose Ghana PL, pick the match outcome and your score, and set your confidence. It takes a few seconds per match.' },
+            { q: 'When do my predictions lock?', a: 'At kickoff. Once a Ghana PL match starts, your prediction is locked permanently, so your record is an honest one.' },
+            { q: 'Is this betting?', a: 'No. Flipseer is free forever and there is no betting and no money involved. You earn reputation points for correct calls.' },
+            { q: 'Can I play Ghana PL predictions with my friends?', a: 'Yes. Create a private league, share the invite link on WhatsApp, and compete on the same Ghana PL matches.' },
+          ].map(({ q, a }) => (
+            <div key={q} style={{ marginBottom: '16px' }}>
+              <h3 style={{ fontSize: '15px', fontWeight: 700, margin: '0 0 4px' }}>{q}</h3>
+              <p style={{ fontSize: '13px', color: '#9CA3AF', lineHeight: 1.7, margin: 0 }}>{a}</p>
+            </div>
+          ))}
+        </div>
+
+        {/* OTHER LEAGUES */}
+        <LeagueLinks current="/ghana-premier-league" />
+
+        {/* INTERNAL LINKS */}
+        <div style={{ borderTop: '1px solid #1A3A1A', paddingTop: '24px', marginTop: '24px' }}>
+          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
             {[
-              { href: '/premier-league', label: '🏴󠁧󠁢󠁥󠁮󠁧󠁿 EPL' },
-              { href: '/ucl', label: '⭐ UCL' },
-              { href: '/ghana-premier-league', label: '🇬🇭 Ghana PL' },
-              { href: '/afcon', label: '🌍 AFCON 2027' },
-              { href: '/nations', label: '🌍 Nations' },
               { href: '/leaderboard', label: '🏆 Leaderboard' },
+              { href: '/groups', label: '👥 Private Leagues' },
+              { href: '/nations', label: '🌍 Nation Battle' },
+              { href: '/faq', label: '❓ FAQ' },
             ].map(({ href, label }) => (
-              <a key={href} href={href} style={{ backgroundColor: '#0D2B14', border: '1px solid #1A3A1A', borderRadius: 8, padding: '6px 14px', textDecoration: 'none', fontSize: 12, color: '#8895A3' }}>{label}</a>
+              <a key={href} href={href} style={{ backgroundColor: '#0D2B14', border: '1px solid #1A3A1A', color: '#9CA3AF', padding: '8px 14px', borderRadius: '8px', textDecoration: 'none', fontSize: '13px' }}>
+                {label}
+              </a>
             ))}
           </div>
         </div>
-      </section>
+      </div>
     </main>
   )
 }
