@@ -1,5 +1,7 @@
 import type { Metadata } from 'next'
 import { createClient } from '@supabase/supabase-js'
+import UpcomingFixtures from '../../components/UpcomingFixtures'
+import LeagueLinks from '../../components/LeagueLinks'
 
 export const metadata: Metadata = {
   title: 'Premier League Predictions 2026/27 | EPL Match Predictions | Flipseer',
@@ -14,33 +16,24 @@ export const metadata: Metadata = {
   },
 }
 
-export const dynamic = 'force-dynamic'
+export const revalidate = 300
 
-async function getMatches() {
+async function getRecent() {
   try {
     const supabase = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.SUPABASE_SERVICE_ROLE_KEY!
     )
-    const [upcoming, recent] = await Promise.all([
-      supabase
-        .from('matches')
-        .select('id, home_team, away_team, kickoff, slug')
-        .eq('competition', 'EPL 2026/27')
-        .eq('status', 'upcoming')
-        .order('kickoff', { ascending: true })
-        .limit(10),
-      supabase
-        .from('matches')
-        .select('id, home_team, away_team, kickoff, slug, home_score, away_score')
-        .eq('competition', 'EPL 2026/27')
-        .eq('status', 'completed')
-        .not('slug', 'is', null)
-        .order('kickoff', { ascending: false })
-        .limit(20),
-    ])
-    return { upcoming: upcoming.data || [], recent: recent.data || [] }
-  } catch { return { upcoming: [], recent: [] } }
+    const { data } = await supabase
+      .from('matches')
+      .select('id, home_team, away_team, kickoff, slug, home_score, away_score')
+      .eq('competition', 'EPL 2026/27')
+      .eq('status', 'completed')
+      .not('slug', 'is', null)
+      .order('kickoff', { ascending: false })
+      .limit(20)
+    return data || []
+  } catch { return [] }
 }
 
 function formatDate(kickoff: string) {
@@ -49,7 +42,7 @@ function formatDate(kickoff: string) {
 }
 
 export default async function PremierLeaguePage() {
-  const { upcoming, recent } = await getMatches()
+  const recent = await getRecent()
 
   const clubs = [
     'Arsenal','Aston Villa','Bournemouth','Brentford','Brighton','Chelsea',
@@ -83,31 +76,7 @@ export default async function PremierLeaguePage() {
       <div style={{ maxWidth: '700px', margin: '0 auto', padding: '32px 20px' }}>
 
         {/* UPCOMING MATCHES */}
-        {upcoming.length > 0 && (
-          <div style={{ marginBottom: '32px' }}>
-            <h2 style={{ fontFamily: 'Georgia, serif', fontSize: '22px', marginBottom: '16px' }}>Upcoming EPL Matches</h2>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {upcoming.map((match: any) => (
-                <a key={match.id}
-                  href={match.slug ? `/matches/${match.slug}` : '/predict'}
-                  style={{ display: 'flex', alignItems: 'center', gap: '12px', backgroundColor: '#0D2B14', border: '1px solid #1A3A1A', borderRadius: '10px', padding: '12px 16px', textDecoration: 'none' }}>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: '14px', fontWeight: 600, color: 'white', marginBottom: '2px' }}>
-                      {match.home_team} vs {match.away_team}
-                    </div>
-                    <div style={{ fontSize: '11px', color: '#6B7280' }}>{formatDate(match.kickoff)} UTC</div>
-                  </div>
-                  <span style={{ fontSize: '11px', backgroundColor: '#8B5CF620', color: '#8B5CF6', padding: '3px 10px', borderRadius: '999px', fontWeight: 700, border: '1px solid #8B5CF640' }}>Predict →</span>
-                </a>
-              ))}
-            </div>
-            <div style={{ marginTop: '12px', textAlign: 'center' }}>
-              <a href="/predict" style={{ fontSize: '13px', color: '#8B5CF6', textDecoration: 'none', fontWeight: 'bold' }}>
-                View all EPL matches →
-              </a>
-            </div>
-          </div>
-        )}
+        <UpcomingFixtures competition="EPL 2026/27" title="Upcoming EPL Matches" limit={10} />
 
         {/* RECENT RESULTS */}
         {recent.length > 0 && (
@@ -140,7 +109,7 @@ export default async function PremierLeaguePage() {
         <div style={{ marginBottom: '32px' }}>
           <h2 style={{ fontFamily: 'Georgia, serif', fontSize: '22px', marginBottom: '16px' }}>How EPL Predictions Work on Flipseer</h2>
           {[
-            { n: '1', title: 'Predict the score', desc: 'Pick the match outcome and exact score before kickoff. Choose your confidence level from 50% to 100%.' },
+            { n: '1', title: 'Predict the score', desc: 'Pick the match outcome and exact score before kickoff. Choose your confidence from 1% to 100%.' },
             { n: '2', title: 'Prediction locks at kickoff', desc: 'Once the match starts your prediction is locked permanently. No edits, no deletions. Your honest call, forever.' },
             { n: '3', title: 'Earn REP points', desc: 'Correct predictions earn REP points that build your Football Reputation score across the whole season.' },
             { n: '4', title: 'Compete privately', desc: 'Create a private league for your WhatsApp group. Everyone predicts the same matches — leaderboard updates after every result.' },
@@ -167,17 +136,17 @@ export default async function PremierLeaguePage() {
           </div>
         </div>
 
+        {/* OTHER LEAGUES */}
+        <LeagueLinks current="/premier-league" />
+
         {/* INTERNAL LINKS */}
-        <div style={{ borderTop: '1px solid #1A3A1A', paddingTop: '24px' }}>
-          <h2 style={{ fontFamily: 'Georgia, serif', fontSize: '20px', marginBottom: '14px' }}>More on Flipseer</h2>
+        <div style={{ borderTop: '1px solid #1A3A1A', paddingTop: '24px', marginTop: '24px' }}>
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
             {[
-              { href: '/ucl', label: '⭐ Champions League' },
-              { href: '/indian-super-league', label: '🇮🇳 Indian Super League' },
-              { href: '/ghana-premier-league', label: '🇬🇭 Ghana Premier League' },
               { href: '/leaderboard', label: '🏆 Leaderboard' },
               { href: '/groups', label: '👥 Private Leagues' },
               { href: '/nations', label: '🌍 Nations' },
+              { href: '/faq', label: '❓ FAQ' },
             ].map(({ href, label }) => (
               <a key={href} href={href} style={{ backgroundColor: '#0D2B14', border: '1px solid #1A3A1A', color: '#9CA3AF', padding: '8px 14px', borderRadius: '8px', textDecoration: 'none', fontSize: '13px' }}>
                 {label}
