@@ -55,21 +55,42 @@ const ACTIVE_COMPETITIONS = new Set([
   'ISL 2026/27',
 ]);
 
+const BRAND_IMAGE = 'https://flipseer.com/og-image.png?v=2';
+
+// Every full-time post goes out as the Flipseer brand image + caption (text, match link, buttons).
+// If the photo send fails (or the caption is too long), fall back to a plain message.
 async function sendTelegram(text: string, buttons: { text: string; url: string }[]) {
-  const res = await fetch(
-    `https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: CHANNEL,
-        text,
-        parse_mode: 'HTML',
-        disable_web_page_preview: true,
-        reply_markup: { inline_keyboard: buttons.map((b) => [b]) },
-      }),
-    }
-  );
+  const reply_markup = { inline_keyboard: buttons.map((b) => [b]) };
+
+  if (text.length <= 1000) {
+    try {
+      const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chat_id: CHANNEL,
+          photo: BRAND_IMAGE,
+          caption: text,
+          parse_mode: 'HTML',
+          reply_markup,
+        }),
+      });
+      const data = await res.json();
+      if (data.ok) return data;
+    } catch (_) {}
+  }
+
+  const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      chat_id: CHANNEL,
+      text,
+      parse_mode: 'HTML',
+      disable_web_page_preview: false,
+      reply_markup,
+    }),
+  });
   return res.json();
 }
 
@@ -162,9 +183,12 @@ export async function GET(req: NextRequest) {
 
       let predLine = '';
       if (total > 0) {
+        // With only 1-2 forecasters a "community" verdict is misleading, so skip it
         predLine =
-          `\n🔮 <b>Community predicted:</b> ${communityLabel} (${communityPct}%)\n` +
-          (calledIt ? `✅ <b>Community called it!</b>` : `❌ Community got it wrong`) +
+          (total >= 3
+            ? `\n🔮 <b>Community predicted:</b> ${communityLabel} (${communityPct}%)\n` +
+              (calledIt ? `✅ <b>Community called it!</b>` : `❌ Community got it wrong`)
+            : '') +
           `\n🎯 <b>${calledCount} of ${total}</b> forecaster${total !== 1 ? 's' : ''} called it`;
       }
 
@@ -218,6 +242,7 @@ export async function GET(req: NextRequest) {
         `${flag} <b>FULL TIME · ${esc(comp)}</b>\n\n` +
         `⚽ <b>${home} ${hs} – ${as_} ${away}</b>\n` +
         `🏁 Result: <b>${callLabel}</b>${predLine}${topLine}${nextLine}\n\n` +
+        `🔗 <a href="${url}">flipseer.com/matches/${slug}</a>\n\n` +
         `<i>#Flipseer #${comp.replace(/\s/g, '')} #Football</i>`;
 
       const result = await sendTelegram(text, buttons);
