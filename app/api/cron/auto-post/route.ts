@@ -7,19 +7,41 @@ export const runtime = 'nodejs'
 export const maxDuration = 60
 
 const COMP_HASHTAGS: Record<string, string> = {
-  'EPL 2026/27':      '#PremierLeague #EPL2027 #Flipseer',
-  'UCL 2026/27':      '#ChampionsLeague #UCL #Flipseer',
-  'Liga 1 2026/27':   '#Liga1 #LigaIndonesia #Flipseer',
-  'Ghana PL 2026/27': '#GhanaFootball #GPL2027 #Flipseer',
+  'EPL 2026/27':      '#PremierLeague #Flipseer',
+  'UCL 2026/27':      '#ChampionsLeague #Flipseer',
+  'FA Cup 2026/27':   '#FACup #Flipseer',
+  'Liga 1 2026/27':   '#Liga1 #Flipseer',
+  'Ghana PL 2026/27': '#GhanaFootball #Flipseer',
+  'ISL 2026/27':      '#ISL #IndianFootball #Flipseer',
+  'NPFL 2026/27':     '#NPFL #Flipseer',
   'World Cup 2026':   '#WorldCup2026 #Flipseer',
 }
 
 const COMP_EMOJI: Record<string, string> = {
   'EPL 2026/27':      '🏴󠁧󠁢󠁥󠁮󠁧󠁿',
   'UCL 2026/27':      '⭐',
+  'FA Cup 2026/27':   '🏆',
   'Liga 1 2026/27':   '🇮🇩',
   'Ghana PL 2026/27': '🇬🇭',
+  'ISL 2026/27':      '🇮🇳',
+  'NPFL 2026/27':     '🇳🇬',
   'World Cup 2026':   '🏆',
+}
+
+const COMP_SHORT: Record<string, string> = {
+  'EPL 2026/27': 'EPL',
+  'UCL 2026/27': 'UCL',
+  'FA Cup 2026/27': 'FA Cup',
+  'Liga 1 2026/27': 'Liga 1',
+  'Ghana PL 2026/27': 'Ghana PL',
+  'ISL 2026/27': 'ISL',
+  'NPFL 2026/27': 'NPFL',
+  'World Cup 2026': 'World Cup',
+}
+
+// matches.kickoff is stored as UTC text 'YYYY-MM-DD HH:MM:SS' — compare in that format, not ISO 'T…Z'
+function stamp(d: Date) {
+  return d.toISOString().replace('T', ' ').slice(0, 19)
 }
 
 export async function GET(request: NextRequest) {
@@ -59,7 +81,7 @@ export async function GET(request: NextRequest) {
     const matchId = request.nextUrl.searchParams.get('match_id')
     let query = supabase
       .from('matches')
-      .select('id, home_team, away_team, home_score, away_score, competition, round, is_upset')
+      .select('id, slug, home_team, away_team, home_score, away_score, competition, round, is_upset')
       .eq('status', 'completed')
       .eq('results_processed', true)
       .eq('social_posted', false)
@@ -67,7 +89,8 @@ export async function GET(request: NextRequest) {
     if (matchId) {
       query = query.eq('id', matchId)
     } else {
-      query = query.gte('kickoff', new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString()).limit(3)
+      // Only recent matches (12h). Format must match the stored 'YYYY-MM-DD HH:MM:SS' text.
+      query = query.gte('kickoff', stamp(new Date(Date.now() - 12 * 60 * 60 * 1000))).limit(3)
     }
 
     const { data: matches } = await query
@@ -79,31 +102,70 @@ export async function GET(request: NextRequest) {
     const posted = []
 
     for (const match of matches) {
-      const { data: topPred } = await supabase
+      // All processed predictions for this match → "X of Y forecasters called it" + top call
+      const { data: preds } = await supabase
         .from('predictions')
         .select('user_id, points_earned')
         .eq('match_id', match.id)
         .eq('prediction_processed', true)
         .order('points_earned', { ascending: false })
-        .limit(1)
-        .single()
+
+      const total = preds?.length || 0
+      const called = (preds || []).filter((p: any) => (p.points_earned || 0) > 0).length
+      const topPred = preds && preds.length > 0 ? preds[0] : null
 
       let topUsername = ''
-      if (topPred?.user_id && topPred.points_earned > 0) {
+      if (topPred?.user_id && (topPred.points_earned || 0) > 0) {
         const { data: profile } = await supabase
           .from('profiles')
           .select('username')
           .eq('id', topPred.user_id)
-          .single()
+          .maybeSingle()
         topUsername = profile?.username || ''
       }
 
+      // Next upcoming match in the same competition → the link people will click
+      let nextLine = ''
+      let linkUrl = match.slug ? `https://flipseer.com/matches/${match.slug}` : 'https://flipseer.com/predict'
+      try {
+        const { data: next } = await supabase
+          .from('matches')
+          .select('home_team, away_team, kickoff, slug')
+          .eq('competition', match.competition)
+          .eq('status', 'upcoming')
+          .not('slug', 'is', null)
+          .gte('kickoff', stamp(new Date()))
+          .order('kickoff', { ascending: true })
+          .limit(1)
+          .maybeSingle()
+        if (next?.slug) {
+          const iso = next.kickoff.endsWith('Z') ? next.kickoff : next.kickoff.replace(' ', 'T') + 'Z'
+          const when = new Date(iso).toLocaleString('en-GB', {
+            day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC',
+          })
+          nextLine = `⚡ Next: ${next.home_team} vs ${next.away_team} · ${when} UTC\nLock your pick 👇\n`
+          linkUrl = `https://flipseer.com/matches/${next.slug}`
+        }
+      } catch (_) {}
+
       const emoji = COMP_EMOJI[match.competition] || '⚽'
+      const comp = COMP_SHORT[match.competition] || match.competition
       const hashtags = COMP_HASHTAGS[match.competition] || '#Flipseer'
       const score = `${match.home_score}-${match.away_score}`
       const upset = match.is_upset ? '\n🚨 UPSET RESULT!' : ''
 
-      const postText = `${emoji} FULL TIME\n${match.home_team} ${score} ${match.away_team}${upset}\n\n${topUsername ? `🎯 Top predictor: @${topUsername} (+${topPred?.points_earned} pts)\n` : ''}\nPredict next → flipseer.com/predict\n${hashtags}`
+      const statsLines =
+        (total > 0 ? `🎯 ${called} of ${total} forecaster${total !== 1 ? 's' : ''} called it\n` : '') +
+        (topUsername ? `🏅 Top call: @${topUsername} +${topPred?.points_earned} pts\n` : '')
+
+      let postText =
+        `${emoji} FULL TIME · ${comp}\n${match.home_team} ${score} ${match.away_team}${upset}\n\n` +
+        `${statsLines}${statsLines ? '\n' : ''}` +
+        `${nextLine}${linkUrl}\n\n${hashtags}`
+
+      // X counts any link as 23 chars; drop hashtags first if the post is still too long
+      const xLen = postText.replace(/https?:\/\/\S+/g, 'x'.repeat(23)).length
+      if (xLen > 280) postText = postText.replace(`\n\n${hashtags}`, '')
 
       let xPosted = false
       let xError = ''
@@ -125,7 +187,6 @@ export async function GET(request: NextRequest) {
           xPosted = xRes.ok
           if (!xRes.ok) {
             xError = `${xRes.status}: ${xResponseText}`
-
           }
         } catch (e: any) {
           xError = `Exception: ${e.message}`
