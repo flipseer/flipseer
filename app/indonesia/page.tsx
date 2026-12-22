@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { createClient } from '@supabase/supabase-js'
+import LeagueLinks from '../../components/LeagueLinks'
 
 export const metadata: Metadata = {
   title: 'Indonesian Super League 2026/27 Predictions | Flipseer',
@@ -14,7 +15,15 @@ export const metadata: Metadata = {
   },
 }
 
-export const dynamic = 'force-dynamic'
+export const revalidate = 300
+
+// Hide matches that kicked off long ago but never flipped to 'completed'.
+const STALE_AFTER_MS = 3 * 60 * 60 * 1000
+
+function kickoffMs(kickoff: string) {
+  const utc = kickoff.endsWith('Z') ? kickoff : kickoff.replace(' ', 'T') + 'Z'
+  return new Date(utc).getTime()
+}
 
 async function getMatches() {
   try {
@@ -29,7 +38,7 @@ async function getMatches() {
         .eq('competition', 'Liga 1 2026/27')
         .in('status', ['upcoming', 'live'])
         .order('kickoff', { ascending: true })
-        .limit(8),
+        .limit(30),
       supabase
         .from('matches')
         .select('id, home_team, away_team, home_score, away_score, kickoff, slug')
@@ -39,7 +48,14 @@ async function getMatches() {
         .order('kickoff', { ascending: false })
         .limit(20),
     ])
-    return { upcoming: upcoming.data || [], recent: recent.data || [] }
+    const cutoff = Date.now() - STALE_AFTER_MS
+    const upcomingFresh = (upcoming.data || [])
+      .filter((m: any) => {
+        const t = kickoffMs(m.kickoff)
+        return isNaN(t) ? true : t >= cutoff
+      })
+      .slice(0, 8)
+    return { upcoming: upcomingFresh, recent: recent.data || [] }
   } catch { return { upcoming: [], recent: [] } }
 }
 
@@ -178,14 +194,20 @@ export default async function IndonesiaPage() {
           </a>
           <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
             {[
-              { href: '/premier-league', label: '🏴󠁧󠁢󠁥󠁮󠁧󠁿 EPL' },
-              { href: '/ucl', label: '⭐ UCL' },
               { href: '/nations', label: '🌍 Nations' },
               { href: '/leaderboard', label: '🏆 Leaderboard' },
+              { href: '/faq', label: '❓ FAQ' },
             ].map(({ href, label }) => (
               <a key={href} href={href} style={{ backgroundColor: '#0D2B14', border: '1px solid #1A3A1A', borderRadius: 8, padding: '6px 14px', textDecoration: 'none', fontSize: 12, color: '#8895A3' }}>{label}</a>
             ))}
           </div>
+        </div>
+      </section>
+
+      {/* OTHER LEAGUES */}
+      <section style={{ padding: '0 20px' }}>
+        <div style={{ maxWidth: 720, margin: '0 auto' }}>
+          <LeagueLinks current="/indonesia" />
         </div>
       </section>
     </main>
