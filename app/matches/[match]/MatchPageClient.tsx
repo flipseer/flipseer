@@ -654,6 +654,8 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
   const isCompleted = liveStatus === 'completed';
   const isLive = liveStatus === 'live' || liveStatus === 'locked';
   const isUpcoming = liveStatus === 'upcoming';
+  // On finished/live pages the first 2 related matches are already shown in the "predict the next" card above
+  const moreMatches = isUpcoming ? relatedMatches : relatedMatches.slice(2)
 
   const displayHomeScore = liveScore?.home ?? match?.home_score ?? 0;
   const displayAwayScore = liveScore?.away ?? match?.away_score ?? 0;
@@ -1003,11 +1005,11 @@ export default function MatchPageClient({ home, away, slug, match, predictions, 
         </div>
 
         {/* RELATED MATCHES — internal linking */}
-        {relatedMatches.length > 0 && (
+        {moreMatches.length > 0 && (
           <div style={{ backgroundColor: '#0D2B14', border: '1px solid #1A3A1A', borderRadius: '14px', padding: '20px', marginBottom: '24px' }}>
             <h2 style={{ fontFamily: 'Georgia, serif', fontSize: '16px', margin: '0 0 14px 0' }}>🗓️ More Upcoming Matches</h2>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {relatedMatches.map((m, i) => (
+              {moreMatches.map((m, i) => (
                 <a key={i} href={`/matches/${m.slug}`} style={{
                   display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                   padding: '10px 12px', backgroundColor: '#061008', borderRadius: '8px',
