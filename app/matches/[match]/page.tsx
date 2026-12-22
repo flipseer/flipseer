@@ -159,7 +159,7 @@ export default async function MatchPage({ params }: Props) {
       .in('status', ['upcoming', 'live'])
       .gte('kickoff', recentCutoff)
       .order('kickoff', { ascending: true })
-      .limit(4);
+      .limit(6);
     relatedMatches = related || [];
   }
 
@@ -172,7 +172,7 @@ export default async function MatchPage({ params }: Props) {
       .in('status', ['upcoming', 'live'])
       .gte('kickoff', recentCutoff)
       .order('kickoff', { ascending: true })
-      .limit(4);
+      .limit(6);
     relatedMatches = relatedAny || [];
   }
 
