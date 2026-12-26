@@ -242,7 +242,8 @@ export async function GET(req: NextRequest) {
         `${flag} <b>FULL TIME · ${esc(comp)}</b>\n\n` +
         `⚽ <b>${home} ${hs} – ${as_} ${away}</b>\n` +
         `🏁 Result: <b>${callLabel}</b>${predLine}${topLine}${nextLine}\n\n` +
-        `🔗 <a href="${url}">flipseer.com/matches/${slug}</a>\n\n` +
+        `🔗 <a href="${url}">flipseer.com/matches/${slug}</a>\n` +
+        `🌐 <a href="https://flipseer.com">flipseer.com</a> · 📢 <a href="https://t.me/flipseer">t.me/flipseer</a>\n\n` +
         `<i>#Flipseer #${comp.replace(/\s/g, '')} #Football</i>`;
 
       const result = await sendTelegram(text, buttons);
