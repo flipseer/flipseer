@@ -79,17 +79,23 @@ export async function GET(req: NextRequest) {
 
   try {
     // Upcoming matches in the next 48h that have a page
-    const { data: fixtures } = await supabase
+    const { data: allFixtures } = await supabase
       .from('matches')
-      .select('home_team, away_team, kickoff, slug')
+      .select('home_team, away_team, kickoff, slug, competition')
       .eq('status', 'upcoming')
       .in('competition', ENABLED)
       .not('slug', 'is', null)
       .gte('kickoff', stamp(now))
       .lte('kickoff', stamp(now + 2 * DAY))
       .order('kickoff', { ascending: true })
-      .limit(5)
-    const fixHtml = fixturesBlock(fixtures || [])
+      .limit(40)
+    // Mix leagues: at most 2 per competition, 6 in total, still in kickoff order
+    const perComp: Record<string, number> = {}
+    const picked = (allFixtures || []).filter((m: any) => {
+      perComp[m.competition] = (perComp[m.competition] || 0) + 1
+      return perComp[m.competition] <= 2
+    }).slice(0, 6)
+    const fixHtml = fixturesBlock(picked)
     const subject = 'Boxing Day football: your Flipseer record is waiting'
 
     if (test) {
@@ -100,7 +106,7 @@ export async function GET(req: NextRequest) {
         subject: `[TEST] ${subject}`,
         html: buildHtml(sample, fixHtml, 'https://flipseer.com'),
       })
-      return NextResponse.json({ ok: true, test: true, sentTo: 'contact@flipseer.com', fixtures: fixtures?.length || 0 })
+      return NextResponse.json({ ok: true, test: true, sentTo: 'contact@flipseer.com', fixtures: picked.length })
     }
 
     // Past forecasters
@@ -158,7 +164,7 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       ok: true, mode: send ? 'SENT' : 'DRY RUN', sent, failed, leftForNextRun: skipped,
-      eligible: eligible.length, fixtures: fixtures?.length || 0,
+      eligible: eligible.length, fixtures: picked.length,
       preview: send ? undefined : preview,
     })
   } catch (e: any) {
