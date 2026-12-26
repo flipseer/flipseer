@@ -28,6 +28,8 @@ const COMP_EMOJI: Record<string, string> = {
   'World Cup 2026':   '🏆',
 }
 
+const TG_URL = 'https://t.me/flipseer'
+
 const COMP_SHORT: Record<string, string> = {
   'EPL 2026/27': 'EPL',
   'UCL 2026/27': 'UCL',
@@ -161,11 +163,16 @@ export async function GET(request: NextRequest) {
       let postText =
         `${emoji} FULL TIME · ${comp}\n${match.home_team} ${score} ${match.away_team}${upset}\n\n` +
         `${statsLines}${statsLines ? '\n' : ''}` +
-        `${nextLine}${linkUrl}\n\n${hashtags}`
+        `${nextLine}${linkUrl}\n` +
+        `📢 Live alerts: ${TG_URL}\n\n${hashtags}`
 
       // X counts any link as 23 chars; drop hashtags first if the post is still too long
       const xLen = postText.replace(/https?:\/\/\S+/g, 'x'.repeat(23)).length
       if (xLen > 280) postText = postText.replace(`\n\n${hashtags}`, '')
+      // still too long: drop the stats lines first, the match link and Telegram link always stay
+      if (postText.replace(/https?:\/\/\S+/g, 'x'.repeat(23)).length > 280 && statsLines) {
+        postText = postText.replace(statsLines, '')
+      }
 
       let xPosted = false
       let xError = ''
