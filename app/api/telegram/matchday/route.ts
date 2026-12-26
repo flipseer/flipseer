@@ -168,7 +168,8 @@ export async function GET(req: NextRequest) {
         `${flag} <b>${esc(comp)} · MATCHDAY</b>\n\n` +
         `⚽ <b>${home} vs ${away}</b>\n` +
         `⏱ Kicks off in <b>${timeStr}</b>${predLine}\n\n` +
-        `🔗 <a href="${url}">flipseer.com/matches/${slug}</a>\n\n` +
+        `🔗 <a href="${url}">flipseer.com/matches/${slug}</a>\n` +
+        `🌐 <a href="https://flipseer.com">flipseer.com</a> · 📢 <a href="https://t.me/flipseer">t.me/flipseer</a>\n\n` +
         `<i>Free forever · No betting · Locks at kickoff</i>`;
 
       const result = await sendTelegram(text, url);
