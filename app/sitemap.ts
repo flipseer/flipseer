@@ -23,6 +23,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${base}/fa-cup`,               priority: 0.85, changeFrequency: 'daily'  },
     { url: `${base}/indian-super-league`,  priority: 0.8,  changeFrequency: 'daily'  },
     { url: `${base}/indonesia`,            priority: 0.8,  changeFrequency: 'daily'  },
+    { url: `${base}/india`,                priority: 0.75, changeFrequency: 'daily'  },
+    { url: `${base}/argentina`,            priority: 0.6,  changeFrequency: 'weekly' },
     { url: `${base}/afcon`,                priority: 0.7,  changeFrequency: 'weekly' },
     { url: `${base}/asian-cup-2027`,       priority: 0.7,  changeFrequency: 'weekly' },
     { url: `${base}/nations`,              priority: 0.8,  changeFrequency: 'weekly' },
