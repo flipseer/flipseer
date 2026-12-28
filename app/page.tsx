@@ -946,6 +946,7 @@ export default function Home() {
           <p style={{ fontSize: '12px', color: '#6B7280' }}>
             Already predicting? <a href="/groups" style={{ color: '#F59E0B', textDecoration: 'none', fontWeight: 'bold' }}>Create a private league</a> with your group and settle it forever.
           </p>
+          <PWAInstallButton />
         </div>
       </section>
 
