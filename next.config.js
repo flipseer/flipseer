@@ -105,17 +105,7 @@ const nextConfig = {
 
       // ── GSC redirect-error fixes ───────────────────────────────────────────
 
-      // Country hub pages → nations hub
-      {
-        source: '/india',
-        destination: '/nations',
-        permanent: true,
-      },
-      {
-        source: '/argentina',
-        destination: '/nations',
-        permanent: true,
-      },
+      // Country hub pages → nations hub. /india and /argentina now have their own pages, so they are NOT redirected.
       {
         source: '/ghana',
         destination: '/ghana-premier-league',
