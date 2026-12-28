@@ -18,7 +18,7 @@ const ENABLED = [
   'EPL 2026/27', 'UCL 2026/27', 'FA Cup 2026/27', 'Liga 1 2026/27',
   'NPFL 2026/27', 'Ghana PL 2026/27', 'ISL 2026/27',
 ]
-const MAX_PER_RUN = 40
+const MAX_PER_RUN = 10
 const DAY = 24 * 3600 * 1000
 
 const esc = (s: any) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string))
@@ -47,12 +47,12 @@ function buildHtml(p: any, fixHtml: string, unsub: string): string {
 <body style="margin:0;padding:0;background:#0D1F0F;font-family:Arial,sans-serif">
 <div style="max-width:600px;margin:0 auto;background:#0D1F0F;color:white">
 <div style="background:linear-gradient(135deg,#0D2B14,#071A09);padding:28px 32px;text-align:center;border-bottom:2px solid #2E9E5E">
-<div style="font-size:11px;color:#2E9E5E;font-weight:bold;letter-spacing:3px;margin-bottom:8px">BOXING DAY FOOTBALL</div>
+<div style="font-size:11px;color:#2E9E5E;font-weight:bold;letter-spacing:3px;margin-bottom:8px">THIS WEEK'S FOOTBALL</div>
 <h1 style="font-family:Georgia,serif;font-size:24px;margin:0;color:white">@${esc(p.username)}, your record is still here</h1></div>
 <div style="padding:24px 32px">
 <p style="font-size:15px;color:#9CA3AF;line-height:1.7;margin:0 0 12px">Your Flipseer record never resets. Here is where you stand:</p>
 <table width="100%" cellpadding="0" cellspacing="0"><tr>${cell('Predictions', String(preds))}${cell('Accuracy', acc)}${cell('Points', String(pts))}</tr></table>
-<p style="font-size:15px;color:#9CA3AF;line-height:1.7;margin:12px 0 0">There is a full slate of matches over the holidays. Pick before kickoff and keep building it.</p>
+<p style="font-size:15px;color:#9CA3AF;line-height:1.7;margin:12px 0 0">There is a full slate of matches this week. Pick before kickoff and keep building it.</p>
 </div>${fixHtml}
 <div style="padding:8px 32px 28px;text-align:center"><a href="https://flipseer.com/predict?utm_source=email&utm_medium=reengage" style="display:inline-block;background:#2E9E5E;color:white;padding:14px 36px;border-radius:10px;text-decoration:none;font-size:15px;font-weight:bold">Make your picks →</a></div>
 <div style="padding:24px 32px;text-align:center">
@@ -96,7 +96,7 @@ export async function GET(req: NextRequest) {
       return perComp[m.competition] <= 2
     }).slice(0, 6)
     const fixHtml = fixturesBlock(picked)
-    const subject = 'Boxing Day football: your Flipseer record is waiting'
+    const subject = 'This week in football: your Flipseer record is waiting'
 
     if (test) {
       const sample = { username: 'sample', prediction_count: 12, accuracy_pct: 58, total_points: 340 }
