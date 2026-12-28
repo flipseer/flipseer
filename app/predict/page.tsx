@@ -125,7 +125,7 @@ function TeamRow({ name, logo, align }: { name: string; logo: string | null; ali
   );
 }
 
-function GuestMatchCard({ match, comm }: { match: Match; comm: CommunityStats | undefined }) {
+function GuestMatchCard({ match, comm, picked, onPick }: { match: Match; comm: CommunityStats | undefined; picked: string | undefined; onPick: (match: Match, outcome: string) => void }) {
   const { locked, label: timeLeft } = useCountdown(match.kickoff);
   const kickoffDate = formatKickoffLocal(match.kickoff);
   const getPct = (count: number, total: number) => total === 0 ? 0 : Math.round((count / total) * 100);
@@ -166,15 +166,25 @@ function GuestMatchCard({ match, comm }: { match: Match; comm: CommunityStats | 
         </div>
       )}
       <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
-        {[{ label: match.home_team + ' Win' }, { label: 'Draw' }, { label: match.away_team + ' Win' }].map(({ label }) => (
-          <a key={label} href="/auth" style={{ flex: 1, padding: '10px 4px', borderRadius: '8px', border: '1px solid #1A7A4A', backgroundColor: 'transparent', color: '#9CA3AF', fontSize: '12px', fontWeight: 'bold', textDecoration: 'none', textAlign: 'center', display: 'block' }}>
+        {[
+          { value: 'home', label: match.home_team + ' Win' },
+          { value: 'draw', label: 'Draw' },
+          { value: 'away', label: match.away_team + ' Win' },
+        ].map(({ value, label }) => (
+          <button key={value} onClick={() => !locked && onPick(match, value)} disabled={locked}
+            style={{ flex: 1, padding: '10px 4px', borderRadius: '8px', border: '1px solid ' + (picked === value ? '#8B5CF6' : '#1A7A4A'), backgroundColor: picked === value ? '#4C1D95' : 'transparent', color: picked === value ? 'white' : '#9CA3AF', fontSize: '12px', fontWeight: 'bold', cursor: locked ? 'not-allowed' : 'pointer' }}>
             {label}
-          </a>
+          </button>
         ))}
       </div>
       <a href="/auth" style={{ display: 'block', width: '100%', padding: '12px', backgroundColor: '#8B5CF6', color: 'white', border: 'none', borderRadius: '8px', fontSize: '14px', fontWeight: 'bold', cursor: 'pointer', textAlign: 'center', textDecoration: 'none', boxSizing: 'border-box' }}>
-        Sign in free to predict →
+        {picked ? 'Sign in free to lock your pick →' : 'Sign in free to predict →'}
       </a>
+      {picked && (
+        <p style={{ fontSize: '11px', color: '#6B7280', textAlign: 'center', margin: '8px 0 0' }}>
+          Your pick is kept on this device and locks in when you sign in, if the match has not kicked off yet.
+        </p>
+      )}
     </div>
   );
 }
@@ -408,7 +418,34 @@ export default function Predict() {
   const [showLeaguePrompt, setShowLeaguePrompt] = useState(false);
   const signupTracked = useRef(false);
   const [authChecked, setAuthChecked] = useState(false);
+  const [guestPick, setGuestPick] = useState<{ matchId: number; outcome: string } | null>(null);
+  const [guestRestored, setGuestRestored] = useState('');
   const DAILY_LIMIT = 40;
+
+  // Guests can choose a result before signing in. It is kept in this browser and locked in after sign-in.
+  const handleGuestPick = (match: Match, outcome: string) => {
+    setGuestPick({ matchId: match.id, outcome });
+    try {
+      localStorage.setItem('flipseer_guest_pick', JSON.stringify({
+        matchId: match.id,
+        outcome,
+        competition: match.competition,
+        label: match.home_team + ' vs ' + match.away_team,
+        at: Date.now(),
+      }));
+    } catch (_) {}
+  };
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('flipseer_guest_pick');
+      if (!raw) return;
+      const g = JSON.parse(raw);
+      if (g && g.matchId && ['home', 'draw', 'away'].includes(g.outcome) && Date.now() - (g.at || 0) < 24 * 3600 * 1000) {
+        setGuestPick({ matchId: g.matchId, outcome: g.outcome });
+      }
+    } catch (_) {}
+  }, []);
 
   // Community split only for the matches on screen (was: every prediction, capped at 1000 rows)
   const loadCommunity = async (matchIds: number[]) => {
@@ -482,6 +519,35 @@ export default function Predict() {
           setSaved(savedMap);
           setDailyUsed(todayCount);
         }
+        // A pick chosen before sign-in is locked in now (the server still rejects it if the match has kicked off)
+        try {
+          const raw = localStorage.getItem('flipseer_guest_pick');
+          if (raw) {
+            localStorage.removeItem('flipseer_guest_pick');
+            const g = JSON.parse(raw);
+            const fresh = g && g.matchId && ['home', 'draw', 'away'].includes(g.outcome) && Date.now() - (g.at || 0) < 24 * 3600 * 1000;
+            const already = (predData || []).some((p: any) => p.match_id === g.matchId);
+            if (fresh && !already) {
+              const r = await fetch('/api/predict', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + session.access_token },
+                body: JSON.stringify({ match_id: g.matchId, predicted_outcome: g.outcome, confidence_pct: 50, predicted_home_score: null, predicted_away_score: null }),
+              });
+              if (r.ok) {
+                const before = profileRes.data?.prediction_count ?? 0;
+                setSaved(prev => ({ ...prev, [g.matchId]: true }));
+                setPredictions(prev => ({ ...prev, [g.matchId]: { outcome: g.outcome, confidence: 50 } }));
+                setDailyUsed(d => d + 1);
+                setLifetimePredictionCount(before + 1);
+                setGuestPick(null);
+                setGuestRestored('Your pick for ' + g.label + ' is locked in.');
+                try { window.dispatchEvent(new Event('flipseer:prediction-saved')); } catch (_) {}
+                trackPredictionCreated({ competition: g.competition || '', match_id: String(g.matchId), home_team: '', away_team: '' });
+                if (before === 0) setTimeout(() => setShowLeaguePrompt(true), 1500);
+              }
+            }
+          }
+        } catch (_) {}
       }
     };
     init();
@@ -634,6 +700,14 @@ export default function Predict() {
         </div>
       )}
 
+      {user && guestRestored && (
+        <div style={{ maxWidth: '700px', margin: '0 auto', padding: '0 20px 16px' }}>
+          <div style={{ backgroundColor: 'rgba(46,158,94,0.12)', border: '1px solid #2E9E5E', borderRadius: '10px', padding: '12px 16px', fontSize: '13px', color: '#D1FAE5', textAlign: 'center' }}>
+            ✅ {guestRestored}
+          </div>
+        </div>
+      )}
+
       {user && activeLeagueData.active && (
         <section style={{ textAlign: 'center', padding: '0 20px 16px' }}>
           {(() => {
@@ -685,7 +759,7 @@ export default function Predict() {
         ) : !user ? (
           <>
             {matches.map((match) => (
-              <GuestMatchCard key={match.id} match={match} comm={community[match.id]} />
+              <GuestMatchCard key={match.id} match={match} comm={community[match.id]} picked={guestPick && guestPick.matchId === match.id ? guestPick.outcome : undefined} onPick={handleGuestPick} />
             ))}
             <div style={{ textAlign: 'center', padding: '24px 0' }}>
               <a href="/auth" style={{ display: 'inline-block', backgroundColor: '#8B5CF6', color: 'white', padding: '14px 32px', borderRadius: '10px', textDecoration: 'none', fontSize: '15px', fontWeight: 'bold', boxShadow: '0 0 24px rgba(139,92,246,0.3)' }}>
