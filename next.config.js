@@ -113,7 +113,7 @@ const nextConfig = {
       },
       {
         source: '/nigeria',
-        destination: '/nations',
+        destination: '/nigeria-premier-league',
         permanent: true,
       },
       {
