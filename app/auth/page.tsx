@@ -82,17 +82,16 @@ const NATION_TO_CODE: { [key: string]: string } = {
   'Chile': 'CL', 'Peru': 'PE', 'Qatar': 'QA', 'Switzerland': 'CH',
 };
 
-// ── SAFE PROFILE CREATOR — called after any signup method ──
+// ── SAFE PROFILE CREATOR — called after a session exists ──
 async function ensureProfile(userId: string, email: string, username: string, country: string | null) {
   const { data: existing } = await supabase
     .from('profiles')
     .select('id')
     .eq('id', userId)
-    .single();
+    .maybeSingle();
   if (existing) return;
-  const { error } = await supabase.from('profiles').insert({
+  const base = {
     id: userId,
-    username: username.trim(),
     country: country || null,
     reputation: 0,
     total_points: 0,
@@ -103,17 +102,12 @@ async function ensureProfile(userId: string, email: string, username: string, co
     accuracy_pct: 0,
     rank: 'Rookie',
     rank_icon: '🥉',
-  });
+  };
+  const { error } = await supabase.from('profiles').insert({ ...base, username: username.trim() });
   if (error) {
-    await supabase.from('profiles').upsert([{
-      id: userId,
-      username: username.trim(),
-      country: country || null,
-      reputation: 0, total_points: 0,
-      prediction_count: 0, correct_count: 0,
-      streak: 0, best_streak: 0,
-      accuracy_pct: 0, rank: 'Rookie', rank_icon: '🥉',
-    }], { onConflict: 'id' });
+    // Username probably taken: retry once with a unique suffix.
+    // Never upsert here: it would reset an existing profile's points to zero.
+    await supabase.from('profiles').insert({ ...base, username: username.trim() + '_' + userId.slice(-4) });
   }
 }
 
@@ -131,6 +125,10 @@ export default function Auth() {
   const [detectedNation, setDetectedNation] = useState('');
   const [joinCode, setJoinCode] = useState('');
   const [nextUrl, setNextUrl] = useState('/predict');
+  const [msgGood, setMsgGood] = useState(false);
+  const [awaitingConfirm, setAwaitingConfirm] = useState(false);
+  const [needsConfirm, setNeedsConfirm] = useState(false);
+  const [resendIn, setResendIn] = useState(0);
 
   // Derived: true when user came from a match page
   const fromMatchPage = nextUrl !== '/predict';
@@ -150,6 +148,28 @@ export default function Auth() {
     const next = params.get('next');
     if (next && next.startsWith('/')) setNextUrl(next);
   }, []);
+
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const t = setTimeout(() => setResendIn(resendIn - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendIn]);
+
+  const say = (text: string, good = false) => { setMessage(text); setMsgGood(good); };
+  const confirmRedirect = () => `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextUrl)}`;
+
+  const handleResend = async () => {
+    if (!email || resendIn > 0) return;
+    setLoading(true);
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email: email.trim(),
+      options: { emailRedirectTo: confirmRedirect() },
+    });
+    if (error) say(error.message);
+    else { say('Confirmation email sent again. Check your inbox and spam folder.', true); setResendIn(60); }
+    setLoading(false);
+  };
 
   const handleGoogleSignIn = async () => {
     setGoogleLoading(true);
@@ -192,13 +212,38 @@ export default function Auth() {
     if (!email || !password) return;
     setLoading(true);
     setMessage('');
+    setNeedsConfirm(false);
     if (isLogin) {
-      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+      const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) {
-        setMessage(error.message);
+        if (error.message.toLowerCase().includes('not confirmed')) {
+          setNeedsConfirm(true);
+          say('Your email is not confirmed yet. Open the confirmation link we sent you (check spam too), or send it again below.');
+        } else {
+          say(error.message);
+        }
       } else if (data.user) {
-        const fallbackUsername = email.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '') + '_' + data.user.id.slice(-4);
-        await ensureProfile(data.user.id, email, fallbackUsername, null);
+        let name = email.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '') + '_' + data.user.id.slice(-4);
+        let nation: string | null = null;
+        let wasPending = false;
+        try {
+          const raw = localStorage.getItem('flipseer_pending_signup');
+          if (raw) {
+            const p = JSON.parse(raw);
+            if (p.email === email.trim().toLowerCase() && p.username) {
+              name = p.username; nation = p.country || null; wasPending = true;
+            }
+          }
+        } catch (e) {}
+        await ensureProfile(data.user.id, email, name, nation);
+        if (wasPending) {
+          try { localStorage.removeItem('flipseer_pending_signup'); } catch (e) {}
+          fetch('/api/welcome', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, username: name, country: nation }),
+          }).catch(() => {});
+        }
         if (joinCode) {
           window.location.href = '/groups?join=' + joinCode;
         } else {
@@ -206,31 +251,51 @@ export default function Auth() {
         }
       }
     } else {
-      if (!username.trim()) { setMessage('Username is required'); setLoading(false); return; }
-      if (username.trim().length < 3) { setMessage('Username must be at least 3 characters'); setLoading(false); return; }
+      if (!username.trim()) { say('Username is required'); setLoading(false); return; }
+      if (username.trim().length < 3) { say('Username must be at least 3 characters'); setLoading(false); return; }
       const { data: existing } = await supabase
         .from('profiles')
         .select('id')
         .eq('username', username.trim())
-        .single();
-      if (existing) { setMessage('Username already taken — try another'); setLoading(false); return; }
-      const { data, error } = await supabase.auth.signUp({ email, password });
+        .maybeSingle();
+      if (existing) { say('Username already taken — try another'); setLoading(false); return; }
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: { emailRedirectTo: confirmRedirect() },
+      });
       if (error && error.message !== 'Error sending confirmation email') {
-        setMessage(error.message);
-      } else if (data.user) {
+        say(error.message);
+      } else if (!error && data.user && data.user.identities?.length === 0) {
+        say('This email is already registered. Sign in instead, or use Forgot password.');
+      } else if (!error && data.session && data.user) {
+        // Email confirmation is off (or already confirmed): a session exists, so the profile can be created now.
         await ensureProfile(data.user.id, email, username, country || null);
         fetch('/api/welcome', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, username, country }),
         }).catch(() => {});
-        // SOFT-AUTH FIX: return to match page after signup
         if (joinCode) {
           window.location.href = '/groups?join=' + joinCode;
         } else if (fromMatchPage) {
           window.location.href = nextUrl + '?new_user=1';
         } else {
           window.location.href = '/groups?welcome=1';
+        }
+      } else {
+        // Confirmation required: there is no session yet, so the profile is created on first sign-in.
+        try {
+          localStorage.setItem('flipseer_pending_signup', JSON.stringify({
+            email: email.trim().toLowerCase(),
+            username: username.trim(),
+            country: country || null,
+          }));
+        } catch (e) {}
+        setAwaitingConfirm(true);
+        if (error) {
+          say('We could not send the confirmation email just now. Wait a minute, then tap Resend.');
+          setResendIn(60);
         }
       }
     }
@@ -273,6 +338,37 @@ export default function Auth() {
     );
   }
 
+  if (awaitingConfirm) {
+    return (
+      <main style={{ backgroundColor: '#0D1F0F', minHeight: '100vh', fontFamily: 'Arial, sans-serif', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '40px 20px' }}>
+        <div style={{ backgroundColor: '#0D2B14', border: '1px solid #1A7A4A', borderRadius: '16px', padding: '36px', width: '100%', maxWidth: '420px', textAlign: 'center' }}>
+          <div style={{ fontSize: '40px', marginBottom: '12px' }}>✉️</div>
+          <h1 style={{ fontFamily: 'Georgia, serif', fontSize: '24px', marginBottom: '10px' }}>Check your email</h1>
+          <p style={{ color: '#9CA3AF', fontSize: '14px', lineHeight: 1.7, margin: '0 0 20px' }}>
+            We sent a confirmation link to <strong style={{ color: 'white' }}>{email.trim()}</strong>. Open it to activate your account, then sign in. If you don&apos;t see it, check your spam folder.
+          </p>
+          {message && (
+            <div style={{ backgroundColor: msgGood ? '#1A7A4A' : '#7F1D1D', padding: '12px 16px', borderRadius: '8px', marginBottom: '16px', fontSize: '14px', lineHeight: 1.5 }}>
+              {message}
+            </div>
+          )}
+          <button onClick={handleResend} disabled={loading || resendIn > 0}
+            style={{ width: '100%', padding: '13px', backgroundColor: '#1A7A4A', color: 'white', border: 'none', borderRadius: '8px', fontSize: '15px', fontWeight: 'bold', cursor: 'pointer', marginBottom: '12px', opacity: loading || resendIn > 0 ? 0.6 : 1 }}>
+            {resendIn > 0 ? `Resend available in ${resendIn}s` : 'Resend confirmation email'}
+          </button>
+          <button onClick={() => { setAwaitingConfirm(false); setEmail(''); setMessage(''); setIsLogin(false); }}
+            style={{ width: '100%', padding: '12px', backgroundColor: 'transparent', color: '#9CA3AF', border: '1px solid #1A3A1A', borderRadius: '8px', fontSize: '14px', cursor: 'pointer', marginBottom: '12px' }}>
+            Wrong email? Use a different one
+          </button>
+          <button onClick={() => { setAwaitingConfirm(false); setIsLogin(true); setMessage(''); }}
+            style={{ background: 'none', border: 'none', color: '#2E9E5E', cursor: 'pointer', fontSize: '13px', fontWeight: 'bold' }}>
+            I&apos;ve confirmed — Sign In
+          </button>
+        </div>
+      </main>
+    );
+  }
+
   const selectedCountry = COUNTRIES.find(c => c.code === country);
   return (
     <main style={{ backgroundColor: '#0D1F0F', minHeight: '100vh', fontFamily: 'Arial, sans-serif', color: 'white', display: 'flex', flexDirection: 'column' }}>
@@ -283,7 +379,7 @@ export default function Auth() {
             ? `🏆 Sign in to join the league — Code: ${joinCode}`
             : fromMatchPage
             ? '⚽ Create a free account to lock your prediction'
-            : <>🏴󠁧󠁢󠁥󠁮󠁧󠁿 EPL 2026/27 starts August 21 —{' '}
+            : <>🏴󠁧󠁢󠁥󠁮󠁧󠁿 Premier League, FA Cup and more are live —{' '}
               {detectedNation
                 ? `Represent ${detectedNation}. Predict every match free.`
                 : 'Predict every match. Represent your nation. Free forever.'
@@ -417,9 +513,15 @@ export default function Auth() {
           )}
           {!isLogin && <div style={{ marginBottom: '20px' }} />}
           {message && (
-            <div style={{ backgroundColor: message.includes('reset') || message.includes('sent') ? '#1A7A4A' : '#7F1D1D', padding: '12px 16px', borderRadius: '8px', marginBottom: '16px', fontSize: '14px' }}>
+            <div style={{ backgroundColor: msgGood ? '#1A7A4A' : '#7F1D1D', padding: '12px 16px', borderRadius: '8px', marginBottom: '16px', fontSize: '14px', lineHeight: 1.5 }}>
               {message}
             </div>
+          )}
+          {needsConfirm && isLogin && (
+            <button onClick={handleResend} disabled={loading || resendIn > 0}
+              style={{ width: '100%', padding: '11px', backgroundColor: 'transparent', color: '#2E9E5E', border: '1px solid #2E9E5E', borderRadius: '8px', fontSize: '14px', fontWeight: 'bold', cursor: 'pointer', marginBottom: '16px', opacity: loading || resendIn > 0 ? 0.6 : 1 }}>
+              {resendIn > 0 ? `Resend available in ${resendIn}s` : 'Resend confirmation email'}
+            </button>
           )}
           <button onClick={handleAuth} disabled={loading}
             style={{ width: '100%', padding: '14px', backgroundColor: '#1A7A4A', color: 'white', border: 'none', borderRadius: '8px', fontSize: '16px', fontWeight: 'bold', cursor: 'pointer', opacity: loading ? 0.7 : 1 }}>
