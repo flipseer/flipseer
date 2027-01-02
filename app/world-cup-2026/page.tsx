@@ -142,7 +142,7 @@ export default async function WorldCup2026Page() {
               Spain are World Champions!
             </div>
             <div style={{ fontSize: 14, color: '#9CA3AF' }}>
-              Final: Spain 1–0 Argentina (after extra time) · July 19, 2026
+              Final: Spain 1–0 Argentina · July 19, 2026
             </div>
           </div>
 
